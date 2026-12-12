@@ -28,8 +28,15 @@ class Settings(BaseSettings):
     jwt_secret_key: str = "dev-only-change-me-jwt-secret-key-min-32-chars"
     jwt_access_token_expire_minutes: int = 15
     jwt_refresh_token_expire_days: int = 30
+    cookie_secure: bool = False
+    cookie_samesite: Literal["lax", "strict", "none"] = "lax"
+    refresh_cookie_name: str = "pactforge_refresh_token"
     integration_encryption_key: str = "dev-only-32-byte-key-change-me!!"
     internal_cron_secret: str = "dev-only-internal-cron-secret"
+
+    google_client_id: str | None = None
+    google_client_secret: str | None = None
+    google_redirect_uri: str = "http://localhost:3000/auth/google/callback"
 
     database_url: str = "postgresql+psycopg://clm_admin:clm_dev_password@localhost:5432/clm_db"
     db_pool_size: int = 5
@@ -47,8 +54,13 @@ class Settings(BaseSettings):
     s3_region: str = "us-east-1"
 
     email_provider: Literal["smtp", "resend", "brevo"] = "smtp"
-    smtp_host: str = "localhost"
+    smtp_host: str = "mailpit"
     smtp_port: int = 1025
+    smtp_username: str | None = None
+    smtp_password: str | None = None
+    smtp_use_tls: bool = False
+    resend_api_key: str | None = None
+    brevo_api_key: str | None = None
     email_from_address: str = "noreply@pactforge.local"
     email_from_name: str = "PactForge CLM"
 

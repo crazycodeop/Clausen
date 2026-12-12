@@ -2,13 +2,15 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   BarChart3,
   Bell,
   Building2,
   CalendarClock,
+  Check,
   CheckSquare,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   FileCheck2,
@@ -17,11 +19,13 @@ import {
   FolderOpen,
   GitBranch,
   LayoutDashboard,
+  LogOut,
   Moon,
   PenTool,
   Plug,
   Search,
   Settings,
+  ShieldCheck,
   Sparkles,
   Sun,
 } from "lucide-react";
@@ -30,9 +34,11 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/DropdownMenu";
+import { useAuth } from "@/context/AuthContext";
 import { useCommandPalette } from "@/context/CommandPaletteContext";
 import { useTheme } from "@/context/ThemeContext";
 import { cn } from "@/utils/cn";
@@ -75,8 +81,17 @@ const NAV_GROUPS = [
 
 export function AppShell({ children }) {
   const pathname = usePathname();
+  const router = useRouter();
   const { open: openPalette } = useCommandPalette();
   const { theme, toggleTheme } = useTheme();
+  const {
+    user,
+    organizations,
+    activeOrganization,
+    isAuthenticated,
+    switchOrganization,
+    logout,
+  } = useAuth();
   const [collapsed, setCollapsed] = useState(false);
 
   useEffect(() => {
@@ -139,7 +154,8 @@ export function AppShell({ children }) {
               <ul className="space-y-0.5">
                 {group.items.map((item) => {
                   const Icon = item.icon;
-                  const active = pathname === item.href || pathname?.startsWith(`${item.href}/`);
+                  const active =
+                    pathname === item.href || pathname?.startsWith(`${item.href}/`);
                   return (
                     <li key={item.href}>
                       <Link
@@ -170,9 +186,47 @@ export function AppShell({ children }) {
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex h-13 items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5">
           <div className="flex items-center gap-3">
-            <span className="rounded border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)]">
-              Workspace Setup (Phase 2)
-            </span>
+            {isAuthenticated && organizations.length > 0 ? (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline" size="sm" className="gap-1.5">
+                    <Building2 className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+                    <span className="max-w-44 truncate">
+                      {activeOrganization?.name || "Select Workspace"}
+                    </span>
+                    <ChevronDown className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start">
+                  <DropdownMenuLabel>Workspaces</DropdownMenuLabel>
+                  {organizations.map((org) => (
+                    <DropdownMenuItem
+                      key={org.id}
+                      onSelect={() => switchOrganization(org.id)}
+                      className="justify-between gap-4"
+                    >
+                      <span className="truncate">{org.name}</span>
+                      {org.id === activeOrganization?.id ? (
+                        <Check className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
+                      ) : null}
+                    </DropdownMenuItem>
+                  ))}
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem asChild>
+                    <Link href="/settings?tab=organization">
+                      Workspace Settings & New Org
+                    </Link>
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : (
+              <Link
+                href="/login"
+                className="rounded border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              >
+                Sign in to select workspace
+              </Link>
+            )}
           </div>
 
           <div className="flex items-center gap-2">
@@ -208,6 +262,7 @@ export function AppShell({ children }) {
               size="icon"
               aria-label="Notifications"
               title="Notifications"
+              onClick={() => router.push("/renewals")}
             >
               <Bell className="h-4 w-4" />
             </Button>
@@ -215,20 +270,54 @@ export function AppShell({ children }) {
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button variant="secondary" size="sm">
-                  Account
+                  {isAuthenticated ? user?.full_name?.split(" ")[0] || "Account" : "Account"}
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent>
-                <DropdownMenuItem asChild>
-                  <Link href="/login">Sign In / Auth Shell</Link>
-                </DropdownMenuItem>
-                <DropdownMenuItem asChild>
-                  <Link href="/">Public Landing (SEO)</Link>
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={toggleTheme}>
-                  Switch to {theme === "dark" ? "Light" : "Dark"} Theme
-                </DropdownMenuItem>
+                {isAuthenticated ? (
+                  <>
+                    <DropdownMenuLabel className="font-normal">
+                      <div className="text-xs font-medium text-[var(--text-primary)]">
+                        {user?.full_name}
+                      </div>
+                      <div className="text-[11px] text-[var(--text-muted)] truncate max-w-44">
+                        {user?.email}
+                      </div>
+                    </DropdownMenuLabel>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem asChild>
+                      <Link href="/settings">
+                        <ShieldCheck className="mr-2 h-3.5 w-3.5" />
+                        Security, MFA & Settings
+                      </Link>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem asChild>
+                      <Link href="/">Public Landing (SEO)</Link>
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      onSelect={async () => {
+                        await logout();
+                        router.push("/login");
+                      }}
+                    >
+                      <LogOut className="mr-2 h-3.5 w-3.5" />
+                      Sign out
+                    </DropdownMenuItem>
+                  </>
+                ) : (
+                  <>
+                    <DropdownMenuItem asChild>
+                      <Link href="/login">Sign In</Link>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem asChild>
+                      <Link href="/register">Create Account</Link>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem asChild>
+                      <Link href="/">Public Landing (SEO)</Link>
+                    </DropdownMenuItem>
+                  </>
+                )}
               </DropdownMenuContent>
             </DropdownMenu>
           </div>

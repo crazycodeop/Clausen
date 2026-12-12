@@ -1,0 +1,190 @@
+"use client";
+
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+import {
+  apiRequest,
+  getAccessToken,
+  getActiveOrganizationId,
+  hasSessionHint,
+  refreshAccessToken,
+  setAccessToken,
+  setActiveOrganizationId,
+} from "@/services/apiClient";
+
+const AuthContext = createContext({
+  user: null,
+  organizations: [],
+  activeOrganization: null,
+  activeOrganizationId: null,
+  isAuthenticated: false,
+  isLoading: false,
+  mfaVerified: false,
+  refreshSession: async () => {},
+  completeAuthSession: () => {},
+  switchOrganization: () => {},
+  logout: async () => {},
+  logoutAll: async () => {},
+});
+
+export function AuthProvider({ children }) {
+  const [user, setUser] = useState(null);
+  const [organizations, setOrganizations] = useState([]);
+  const [activeOrgId, setActiveOrgIdState] = useState(() =>
+    getActiveOrganizationId()
+  );
+  const [mfaVerified, setMfaVerified] = useState(false);
+  const [isLoading, setIsLoading] = useState(() => hasSessionHint());
+
+  const hydrateMe = useCallback(async () => {
+    try {
+      if (!getAccessToken()) {
+        if (!hasSessionHint()) {
+          setUser(null);
+          setOrganizations([]);
+          setIsLoading(false);
+          return;
+        }
+        const refreshed = await refreshAccessToken();
+        if (!refreshed?.access_token) {
+          setUser(null);
+          setOrganizations([]);
+          setIsLoading(false);
+          return;
+        }
+      }
+
+      const me = await apiRequest("/auth/me", { method: "GET" });
+      setUser(me.user);
+      setOrganizations(me.organizations || []);
+      setMfaVerified(Boolean(me.mfa_verified));
+
+      const savedOrgId = getActiveOrganizationId();
+      const orgList = me.organizations || [];
+      const validSaved = orgList.find((o) => o.id === savedOrgId);
+      const chosen =
+        validSaved?.id ||
+        me.active_organization_id ||
+        orgList[0]?.id ||
+        null;
+      setActiveOrganizationId(chosen);
+      setActiveOrgIdState(chosen);
+    } catch {
+      setUser(null);
+      setOrganizations([]);
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!getAccessToken() && !hasSessionHint()) {
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      if (!cancelled) {
+        await hydrateMe();
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [hydrateMe]);
+
+  const completeAuthSession = useCallback((authPayload) => {
+    if (authPayload?.access_token) {
+      setAccessToken(authPayload.access_token);
+    }
+    if (authPayload?.user) {
+      setUser(authPayload.user);
+    }
+    const orgs = authPayload?.organizations || [];
+    setOrganizations(orgs);
+    const chosen =
+      authPayload?.active_organization_id || orgs[0]?.id || null;
+    setActiveOrganizationId(chosen);
+    setActiveOrgIdState(chosen);
+    setMfaVerified(Boolean(authPayload?.user?.mfa_enabled));
+    setIsLoading(false);
+  }, []);
+
+  const switchOrganization = useCallback((orgId) => {
+    setActiveOrganizationId(orgId);
+    setActiveOrgIdState(orgId);
+  }, []);
+
+  const logout = useCallback(async () => {
+    try {
+      await apiRequest("/auth/logout", { method: "POST" });
+    } catch {
+      // Clear local state regardless
+    } finally {
+      setAccessToken(null);
+      setActiveOrganizationId(null);
+      setUser(null);
+      setOrganizations([]);
+      setActiveOrgIdState(null);
+    }
+  }, []);
+
+  const logoutAll = useCallback(async () => {
+    try {
+      await apiRequest("/auth/logout-all", { method: "POST" });
+    } catch {
+      // Clear local state regardless
+    } finally {
+      setAccessToken(null);
+      setActiveOrganizationId(null);
+      setUser(null);
+      setOrganizations([]);
+      setActiveOrgIdState(null);
+    }
+  }, []);
+
+  const activeOrganization = useMemo(
+    () => organizations.find((o) => o.id === activeOrgId) || organizations[0] || null,
+    [organizations, activeOrgId]
+  );
+
+  const value = useMemo(
+    () => ({
+      user,
+      organizations,
+      activeOrganization,
+      activeOrganizationId: activeOrganization?.id || null,
+      isAuthenticated: Boolean(user),
+      isLoading,
+      mfaVerified,
+      refreshSession: hydrateMe,
+      completeAuthSession,
+      switchOrganization,
+      logout,
+      logoutAll,
+    }),
+    [
+      user,
+      organizations,
+      activeOrganization,
+      isLoading,
+      mfaVerified,
+      hydrateMe,
+      completeAuthSession,
+      switchOrganization,
+      logout,
+      logoutAll,
+    ]
+  );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+export function useAuth() {
+  return useContext(AuthContext);
+}
