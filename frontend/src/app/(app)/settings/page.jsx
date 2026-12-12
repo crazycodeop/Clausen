@@ -47,8 +47,13 @@ export default function SettingsPage() {
   const [deptName, setDeptName] = useState("");
   const [deptCode, setDeptCode] = useState("");
 
-  // Invitation state
+  // Invitation & RBAC state
   const [inviteEmail, setInviteEmail] = useState("");
+  const [roleName, setRoleName] = useState("");
+  const [selectedPermCodes, setSelectedPermCodes] = useState(["contracts:contract:read"]);
+  const [assignMemberId, setAssignMemberId] = useState("");
+  const [assignRoleId, setAssignRoleId] = useState("");
+  const [assignDeptId, setAssignDeptId] = useState("");
 
   const sessionsQuery = useQuery({
     queryKey: ["auth-sessions"],
@@ -83,6 +88,24 @@ export default function SettingsPage() {
   const invitesQuery = useQuery({
     queryKey: ["org-invitations", activeOrganizationId],
     queryFn: () => apiRequest("/organizations/current/invitations"),
+    enabled: isAuthenticated && Boolean(activeOrganizationId),
+  });
+
+  const rolesQuery = useQuery({
+    queryKey: ["rbac-roles", activeOrganizationId],
+    queryFn: () => apiRequest("/rbac/roles"),
+    enabled: isAuthenticated && Boolean(activeOrganizationId),
+  });
+
+  const catalogQuery = useQuery({
+    queryKey: ["rbac-permissions", activeOrganizationId],
+    queryFn: () => apiRequest("/rbac/permissions"),
+    enabled: isAuthenticated && Boolean(activeOrganizationId),
+  });
+
+  const assignmentsQuery = useQuery({
+    queryKey: ["rbac-assignments", activeOrganizationId],
+    queryFn: () => apiRequest("/rbac/assignments"),
     enabled: isAuthenticated && Boolean(activeOrganizationId),
   });
 
@@ -248,6 +271,7 @@ export default function SettingsPage() {
           <TabsTrigger value="organization">Organization</TabsTrigger>
           <TabsTrigger value="departments">Departments</TabsTrigger>
           <TabsTrigger value="team">Team & Invitations</TabsTrigger>
+          <TabsTrigger value="rbac">Roles & Permissions</TabsTrigger>
         </TabsList>
 
         <TabsContent value="security" className="mt-4 space-y-6">
@@ -618,6 +642,179 @@ export default function SettingsPage() {
               emptyTitle="No invitations sent"
             />
           </div>
+        </TabsContent>
+
+        <TabsContent value="rbac" className="mt-4 space-y-6">
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              try {
+                await apiRequest("/rbac/roles", {
+                  method: "POST",
+                  body: JSON.stringify({
+                    name: roleName,
+                    permission_codes: selectedPermCodes,
+                  }),
+                });
+                setRoleName("");
+                queryClient.invalidateQueries({ queryKey: ["rbac-roles"] });
+                notify({ title: "Custom role created", tone: "success" });
+              } catch (err) {
+                notify({ title: "Failed to create role", description: err.message, tone: "danger" });
+              }
+            }}
+            className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-3"
+          >
+            <h2 className="text-sm font-semibold">Create Custom Role</h2>
+            <div className="flex flex-wrap gap-2">
+              <Input
+                required
+                value={roleName}
+                onChange={(e) => setRoleName(e.target.value)}
+                placeholder="Role name (e.g. Regional Counsel)"
+                className="max-w-xs"
+              />
+              <Button type="submit" size="sm">
+                <Plus className="h-3.5 w-3.5" />
+                Create Role
+              </Button>
+            </div>
+            <div className="flex flex-wrap gap-1.5 pt-1">
+              {(catalogQuery.data || []).slice(0, 12).map((p) => {
+                const checked = selectedPermCodes.includes(p.code);
+                return (
+                  <button
+                    key={p.code}
+                    type="button"
+                    onClick={() =>
+                      setSelectedPermCodes((prev) =>
+                        checked ? prev.filter((c) => c !== p.code) : [...prev, p.code]
+                      )
+                    }
+                    className={`rounded border px-2 py-0.5 font-mono-meta text-[11px] cursor-pointer ${
+                      checked
+                        ? "border-[var(--accent-primary)] bg-[var(--bg-surface-elevated)] text-[var(--accent-primary)]"
+                        : "border-[var(--border-subtle)] text-[var(--text-secondary)]"
+                    }`}
+                  >
+                    {p.code}
+                  </button>
+                );
+              })}
+            </div>
+          </form>
+
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              try {
+                await apiRequest("/rbac/assignments", {
+                  method: "POST",
+                  body: JSON.stringify({
+                    membership_id: assignMemberId,
+                    role_id: assignRoleId,
+                    department_id: assignDeptId || null,
+                  }),
+                });
+                queryClient.invalidateQueries({ queryKey: ["rbac-assignments"] });
+                notify({ title: "Role assigned", tone: "success" });
+              } catch (err) {
+                notify({ title: "Assignment failed", description: err.message, tone: "danger" });
+              }
+            }}
+            className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-3"
+          >
+            <h2 className="text-sm font-semibold">Assign Role (Org-Wide or Department-Scoped)</h2>
+            <div className="flex flex-wrap gap-2">
+              <select
+                required
+                value={assignMemberId}
+                onChange={(e) => setAssignMemberId(e.target.value)}
+                className="h-9 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 text-sm"
+              >
+                <option value="">Select Member...</option>
+                {(membersQuery.data || []).map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.full_name} ({m.email})
+                  </option>
+                ))}
+              </select>
+              <select
+                required
+                value={assignRoleId}
+                onChange={(e) => setAssignRoleId(e.target.value)}
+                className="h-9 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 text-sm"
+              >
+                <option value="">Select Role...</option>
+                {(rolesQuery.data || []).map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={assignDeptId}
+                onChange={(e) => setAssignDeptId(e.target.value)}
+                className="h-9 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 text-sm"
+              >
+                <option value="">Org-Wide (All Departments)</option>
+                {(deptsQuery.data || []).map((d) => (
+                  <option key={d.id} value={d.id}>
+                    Dept: {d.name}
+                  </option>
+                ))}
+              </select>
+              <Button type="submit" size="sm" variant="secondary">
+                Assign Role
+              </Button>
+            </div>
+          </form>
+
+          <DataTable
+            columns={[
+              { key: "name", header: "Role" },
+              { key: "slug", header: "Slug", cellClassName: "font-mono-meta text-xs" },
+              {
+                key: "permission_codes",
+                header: "Permissions",
+                render: (r) => <Badge tone="neutral">{r.permission_codes.length} permissions</Badge>,
+              },
+              {
+                key: "is_system",
+                header: "Type",
+                render: (r) => (
+                  <StatusPill
+                    status={r.is_system ? "System" : "Custom"}
+                    tone={r.is_system ? "info" : "success"}
+                  />
+                ),
+              },
+            ]}
+            rows={rolesQuery.data || []}
+            emptyTitle="No roles"
+          />
+
+          <DataTable
+            columns={[
+              { key: "role_name", header: "Assigned Role" },
+              {
+                key: "membership_id",
+                header: "Membership ID",
+                cellClassName: "font-mono-meta text-xs",
+              },
+              {
+                key: "department_id",
+                header: "Scope",
+                render: (a) => (
+                  <Badge tone={a.department_id ? "info" : "neutral"}>
+                    {a.department_id ? `Dept ${a.department_id.slice(0, 8)}` : "Org-Wide"}
+                  </Badge>
+                ),
+              },
+            ]}
+            rows={assignmentsQuery.data || []}
+            emptyTitle="No role assignments"
+          />
         </TabsContent>
       </Tabs>
     </div>

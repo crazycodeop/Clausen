@@ -20,3 +20,10 @@ from app.modules.organizations.models import (  # noqa: F401
     OrganizationMembership,
 )
 from app.modules.outbox.models import BackgroundJob, EmailLog, OutboxEvent  # noqa: F401
+from app.modules.rbac.models import (  # noqa: F401
+    Permission,
+    ResourcePermission,
+    Role,
+    RolePermission,
+    UserRoleAssignment,
+)

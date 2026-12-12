@@ -11,6 +11,7 @@ from app.core.health import router as health_router
 from app.core.middleware import RequestContextMiddleware, configure_logging
 from app.modules.auth.router import router as auth_router
 from app.modules.organizations.router import router as organizations_router
+from app.modules.rbac.router import router as rbac_router
 
 
 @asynccontextmanager
@@ -46,6 +47,7 @@ def create_app() -> FastAPI:
     app.include_router(health_router, prefix=settings.api_v1_prefix)
     app.include_router(auth_router, prefix=settings.api_v1_prefix)
     app.include_router(organizations_router, prefix=settings.api_v1_prefix)
+    app.include_router(rbac_router, prefix=settings.api_v1_prefix)
 
     return app
 

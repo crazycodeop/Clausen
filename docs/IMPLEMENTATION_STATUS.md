@@ -1,7 +1,7 @@
 # Implementation Status Tracker
 
 **Last Updated:** 2026-12-12  
-**Current Phase:** Phase 2 — Authentication, MFA & Organizations (Completed)
+**Current Phase:** Phase 3 — RBAC & Tenant Isolation (Completed)
 
 ---
 
@@ -12,7 +12,7 @@
 | **Phase 0** | Research, Architecture, Database Schema & `docs/` | **Completed** | All 18 baseline documents authored; free-tier provider limits verified against official docs. |
 | **Phase 1** | Design System & Application Foundation | **Completed** | Docker Compose stack (`postgres` + `pgvector`, `redis`, `rustfs` S3, `mailpit`, `api`, `worker`, `frontend`) verified live; Alembic `20261212_0001` (`pgcrypto`, `pg_trgm`, `vector`), `/api/v1/health`, `/api/v1/health/ready`, Celery `ping`, `ruff check`, 7 `pytest` tests, `eslint`, 6 Vitest tests, and `next build` all passing. |
 | **Phase 2** | Authentication, MFA & Organizations | **Completed** | Alembic `20261212_0002` applied; Argon2id auth, email verification via Mailpit, rotating refresh tokens with replay theft detection, AES-256-GCM TOTP MFA + recovery codes, Google OAuth PKCE, sessions/audit, orgs/departments/invitations, and Next.js auth/settings UI verified (`ruff`, 12 `pytest` tests, `eslint`, 8 Vitest tests passing). |
-| **Phase 3** | RBAC & Tenant Isolation | Not Started | — |
+| **Phase 3** | RBAC & Tenant Isolation | **Completed** | Alembic `20261212_0003` applied; 36 canonical permissions + 6 system roles seeded, `PermissionEvaluator` (resource ACL `deny > allow`, org-wide & dept-scoped roles), `TenantRepository`, non-superuser `clm_app_user`, forced PostgreSQL RLS + immutable `audit_logs` verified (`ruff`, 14 `pytest` tests, `eslint`, 8 Vitest tests passing). |
 | **Phase 4** | Counterparty Management | Not Started | — |
 | **Phase 5** | Contract Management & Flexible Lifecycle | Not Started | — |
 | **Phase 6** | Document Storage & Processing | Not Started | — |

@@ -26,6 +26,9 @@ const AuthContext = createContext({
   isAuthenticated: false,
   isLoading: false,
   mfaVerified: false,
+  permissions: [],
+  isOwner: false,
+  hasPermission: () => false,
   refreshSession: async () => {},
   completeAuthSession: () => {},
   switchOrganization: () => {},
@@ -40,6 +43,8 @@ export function AuthProvider({ children }) {
     getActiveOrganizationId()
   );
   const [mfaVerified, setMfaVerified] = useState(false);
+  const [permissions, setPermissions] = useState([]);
+  const [isOwner, setIsOwner] = useState(false);
   const [isLoading, setIsLoading] = useState(() => hasSessionHint());
 
   const hydrateMe = useCallback(async () => {
@@ -75,9 +80,24 @@ export function AuthProvider({ children }) {
         null;
       setActiveOrganizationId(chosen);
       setActiveOrgIdState(chosen);
+      if (chosen) {
+        try {
+          const permRes = await apiRequest("/rbac/my-permissions", {
+            method: "GET",
+            organizationId: chosen,
+          });
+          setPermissions(permRes.permissions || []);
+          setIsOwner(Boolean(permRes.is_owner));
+        } catch {
+          setPermissions([]);
+          setIsOwner(false);
+        }
+      }
     } catch {
       setUser(null);
       setOrganizations([]);
+      setPermissions([]);
+      setIsOwner(false);
     } finally {
       setIsLoading(false);
     }
@@ -115,9 +135,22 @@ export function AuthProvider({ children }) {
     setIsLoading(false);
   }, []);
 
-  const switchOrganization = useCallback((orgId) => {
+  const switchOrganization = useCallback(async (orgId) => {
     setActiveOrganizationId(orgId);
     setActiveOrgIdState(orgId);
+    if (orgId && getAccessToken()) {
+      try {
+        const permRes = await apiRequest("/rbac/my-permissions", {
+          method: "GET",
+          organizationId: orgId,
+        });
+        setPermissions(permRes.permissions || []);
+        setIsOwner(Boolean(permRes.is_owner));
+      } catch {
+        setPermissions([]);
+        setIsOwner(false);
+      }
+    }
   }, []);
 
   const logout = useCallback(async () => {
@@ -153,6 +186,11 @@ export function AuthProvider({ children }) {
     [organizations, activeOrgId]
   );
 
+  const hasPermission = useCallback(
+    (code) => isOwner || permissions.includes(code),
+    [isOwner, permissions]
+  );
+
   const value = useMemo(
     () => ({
       user,
@@ -162,6 +200,9 @@ export function AuthProvider({ children }) {
       isAuthenticated: Boolean(user),
       isLoading,
       mfaVerified,
+      permissions,
+      isOwner,
+      hasPermission,
       refreshSession: hydrateMe,
       completeAuthSession,
       switchOrganization,
@@ -174,6 +215,9 @@ export function AuthProvider({ children }) {
       activeOrganization,
       isLoading,
       mfaVerified,
+      permissions,
+      isOwner,
+      hasPermission,
       hydrateMe,
       completeAuthSession,
       switchOrganization,
