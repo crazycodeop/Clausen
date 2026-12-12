@@ -1,0 +1,129 @@
+name: PactForge CLM CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  backend:
+    name: Backend Lint, Migrations & Pytest
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: clm_admin
+          POSTGRES_PASSWORD: clm_dev_password
+          POSTGRES_DB: clm_db
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U clm_admin -d clm_db"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+      minio:
+        image: rustfs/rustfs:latest
+        env:
+          RUSTFS_ACCESS_KEY: minioadmin
+          RUSTFS_SECRET_KEY: minioadmin
+        ports:
+          - 9000:9000
+
+      mailpit:
+        image: axllent/mailpit:latest
+        ports:
+          - 1025:1025
+          - 8025:8025
+
+    env:
+      DATABASE_URL: postgresql+psycopg://clm_admin:clm_dev_password@localhost:5432/clm_db
+      REDIS_URL: redis://localhost:6379/0
+      CELERY_BROKER_URL: redis://localhost:6379/1
+      CELERY_RESULT_BACKEND: redis://localhost:6379/2
+      S3_ENDPOINT_URL: http://localhost:9000
+      S3_PUBLIC_ENDPOINT_URL: http://localhost:9000
+      S3_ACCESS_KEY_ID: minioadmin
+      S3_SECRET_ACCESS_KEY: minioadmin
+      S3_BUCKET_NAME: clm-documents
+      EMAIL_PROVIDER: smtp
+      SMTP_HOST: localhost
+      SMTP_PORT: "1025"
+      MAILPIT_API_URL: http://localhost:8025
+      JWT_SECRET_KEY: ci-only-jwt-secret-key-at-least-32-chars
+      INTEGRATION_ENCRYPTION_KEY: ci-only-32-byte-aes-gcm-key-here!!
+      INTERNAL_CRON_SECRET: ci-only-internal-cron-secret
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Alias Docker service hostnames to localhost
+        run: echo "127.0.0.1 postgres minio mailpit redis" | sudo tee -a /etc/hosts
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: pip install --upgrade pip && pip install ".[dev]"
+
+      - name: Lint and format check (ruff)
+        working-directory: backend
+        run: |
+          ruff check .
+          ruff format --check .
+
+      - name: Alembic full migration roundtrip
+        working-directory: backend
+        run: |
+          alembic upgrade head
+          alembic downgrade base
+          alembic upgrade head
+
+      - name: Run pytest suite
+        working-directory: backend
+        run: pytest -v --cov=app --cov-report=term-missing
+
+  frontend:
+    name: Frontend Lint, Unit Tests & Production Build
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: ESLint
+        working-directory: frontend
+        run: npm run lint
+
+      - name: Vitest unit tests
+        working-directory: frontend
+        run: npm test
+
+      - name: Next.js production build
+        working-directory: frontend
+        run: npm run build

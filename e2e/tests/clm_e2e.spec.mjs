@@ -63,7 +63,9 @@ test.describe("PactForge CLM E2E Critical Journeys", () => {
     await page.fill('input[type="password"]', orgA.password);
     await page.click('button[type="submit"]');
     await page.waitForURL("**/dashboard", { timeout: 20000 });
-    await expect(page.getByText("Executive Dashboard")).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Executive Dashboard", exact: true })
+    ).toBeVisible();
 
     // 4. Create Counterparty via UI
     await page.goto("/counterparties");

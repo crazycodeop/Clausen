@@ -49,3 +49,12 @@ services:
 2. **Never Store Data on Render Free DB:** Render's free PostgreSQL expires after 30 days. All persistent hosted testing uses **Neon** exclusively.
 3. **Cron Limitations:** Cloudflare Workers Cron Triggers have a 10 ms CPU cap (network wait time waiting for `fetch()` doesn't count as CPU, though long responses risk subrequest limits) and no built-in retries. Therefore `/internal/jobs/drain` processes a small bounded batch (e.g., max 10 outbox items / 2 docs per tick) in `< 5` seconds and returns JSON telemetry.
 4. **Upgrade Path to Production ($15–$50/mo):** Moving from zero-cost testing to commercial production simply requires flipping `RUNTIME_MODE=full`: deploy the exact same Docker image as a Render Starter Web ($7/mo) + Celery Worker ($7/mo), upgrade Neon Launch & Upstash Pay-As-You-Go—**zero code rewrite required**.
+
+---
+
+## 4. Phase 14 Deployment Blueprints & Runbooks (Implemented)
+
+- **Render Web API Blueprint:** [render.yaml](../render.yaml) — configures `pactforge-clm-api` using `backend/Dockerfile` in `RUNTIME_MODE=hosted_light` with `CAPABILITY_HEAVY_DOC_PROCESSING=false`, automatic `alembic upgrade head`, and `/api/v1/health/ready` readiness probing.
+- **Cloudflare Frontend Worker Config:** [frontend/wrangler.jsonc](../frontend/wrangler.jsonc) — configures `@opennextjs/cloudflare` deployment with `nodejs_compat`, static asset binding, and `next.config.mjs` keeping heavy client bundles (`pdfjs-dist`, TipTap, `@xyflow/react`) strictly browser-only.
+- **Cloudflare Scheduled Drain Worker:** [infra/cloudflare-cron-worker/wrangler.toml](../infra/cloudflare-cron-worker/wrangler.toml) & [infra/cloudflare-cron-worker/src/index.js](../infra/cloudflare-cron-worker/src/index.js) — runs every 10 minutes (`*/10 * * * *`) calling `POST /api/v1/internal/jobs/drain` authenticated by `X-Internal-Cron-Secret`.
+- **GitHub Actions CI/CD:** [.github/workflows/ci.yml](../.github/workflows/ci.yml) — runs `ruff check` + `ruff format --check`, full `alembic upgrade head -> downgrade base -> upgrade head` roundtrip on `pgvector/pgvector:pg16`, `pytest --cov=app`, `eslint`, `vitest run`, and `next build`.

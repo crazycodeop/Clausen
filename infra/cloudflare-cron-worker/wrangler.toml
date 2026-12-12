@@ -1,0 +1,12 @@
+name = "pactforge-clm-cron-drainer"
+main = "src/index.js"
+compatibility_date = "2026-01-01"
+
+[triggers]
+crons = ["*/10 * * * *"]
+
+[vars]
+API_BASE_URL = "https://pactforge-clm-api.onrender.com/api/v1"
+
+# Configure encrypted secrets via:
+#   npx wrangler secret put INTERNAL_CRON_SECRET
