@@ -1,0 +1,48 @@
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from app.core.config import settings
+from app.core.database import engine
+from app.core.exceptions import register_exception_handlers
+from app.core.health import router as health_router
+from app.core.middleware import RequestContextMiddleware, configure_logging
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    """Manage application startup and clean shutdown."""
+    configure_logging(settings.log_level)
+    yield
+    await engine.dispose()
+
+
+def create_app() -> FastAPI:
+    """Create and configure the FastAPI modular monolith application."""
+    app = FastAPI(
+        title=settings.app_name,
+        version="0.1.0",
+        openapi_url=f"{settings.api_v1_prefix}/openapi.json",
+        docs_url="/docs",
+        redoc_url="/redoc",
+        lifespan=lifespan,
+    )
+
+    app.add_middleware(RequestContextMiddleware)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins,
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+        expose_headers=["X-Request-Id"],
+    )
+
+    register_exception_handlers(app)
+    app.include_router(health_router, prefix=settings.api_v1_prefix)
+
+    return app
+
+
+app = create_app()
