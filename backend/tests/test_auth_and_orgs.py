@@ -245,7 +245,8 @@ async def test_password_reset_revokes_existing_sessions(api_client: httpx.AsyncC
 
     # Forgot password returns generic 202 even for non-existent email
     unknown = await api_client.post(
-        "/api/v1/auth/forgot-password", json={"email": "nobody@example.com"}
+        "/api/v1/auth/forgot-password",
+        json={"email": f"nobody.{secrets.token_hex(4)}@example.com"},
     )
     assert unknown.status_code == 202
 

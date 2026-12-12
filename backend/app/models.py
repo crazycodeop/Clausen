@@ -28,6 +28,13 @@ from app.modules.counterparties.models import (  # noqa: F401
     Counterparty,
     CounterpartyContact,
 )
+from app.modules.documents.models import (  # noqa: F401
+    CounterpartyDocument,
+    Document,
+    DocumentAnnotation,
+    DocumentComment,
+    DocumentVersion,
+)
 from app.modules.organizations.models import (  # noqa: F401
     Department,
     DepartmentMembership,
@@ -42,4 +49,10 @@ from app.modules.rbac.models import (  # noqa: F401
     Role,
     RolePermission,
     UserRoleAssignment,
+)
+from app.modules.templates.models import (  # noqa: F401
+    Clause,
+    ClauseVersion,
+    Template,
+    TemplateVersion,
 )

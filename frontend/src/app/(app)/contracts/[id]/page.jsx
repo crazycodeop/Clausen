@@ -9,6 +9,7 @@ import {
   Archive,
   Copy,
   FilePlus2,
+  FileText,
   GitFork,
   History,
   MessageSquare,
@@ -16,6 +17,7 @@ import {
   Sparkles,
   XOctagon,
 } from "lucide-react";
+import { FileDropzone } from "@/components/documents/FileDropzone";
 import { Badge, StatusPill } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { DataTable } from "@/components/ui/DataTable";
@@ -57,6 +59,12 @@ export default function ContractDetailPage({ params }) {
   const timelineQuery = useQuery({
     queryKey: ["contract-timeline", activeOrganizationId, id],
     queryFn: () => apiRequest(`/contracts/${id}/timeline`),
+    enabled: isAuthenticated && Boolean(activeOrganizationId),
+  });
+
+  const contractDocsQuery = useQuery({
+    queryKey: ["contract-documents", activeOrganizationId, id],
+    queryFn: () => apiRequest(`/documents?contract_id=${id}`),
     enabled: isAuthenticated && Boolean(activeOrganizationId),
   });
 
@@ -238,6 +246,10 @@ export default function ContractDetailPage({ params }) {
         <Tabs defaultValue="overview">
           <TabsList>
             <TabsTrigger value="overview">Overview & Metadata</TabsTrigger>
+            <TabsTrigger value="documents">
+              <FileText className="mr-1.5 h-3.5 w-3.5" />
+              Documents
+            </TabsTrigger>
             <TabsTrigger value="parties">Parties & Contacts</TabsTrigger>
             <TabsTrigger value="history">
               <History className="mr-1.5 h-3.5 w-3.5" />
@@ -291,6 +303,47 @@ export default function ContractDetailPage({ params }) {
                 </div>
               </div>
             </div>
+          </TabsContent>
+
+          <TabsContent value="documents" className="mt-4 space-y-4">
+            <FileDropzone
+              contractId={id}
+              onUploaded={() => {
+                queryClient.invalidateQueries({
+                  queryKey: ["contract-documents", activeOrganizationId, id],
+                });
+              }}
+            />
+            <DataTable
+              columns={[
+                {
+                  key: "title",
+                  header: "Title",
+                  render: (d) => (
+                    <Link href="/documents" className="font-medium text-[var(--accent-primary)] hover:underline">
+                      {d.title}
+                    </Link>
+                  ),
+                },
+                {
+                  key: "current_version_number",
+                  header: "Version",
+                  render: (d) => <Badge tone="neutral">v{d.current_version_number}</Badge>,
+                },
+                {
+                  key: "processing",
+                  header: "Status",
+                  render: (d) => (
+                    <StatusPill
+                      status={d.current_version?.processing_status || "pending"}
+                      tone={d.current_version?.processing_status === "completed" ? "success" : "neutral"}
+                    />
+                  ),
+                },
+              ]}
+              rows={contractDocsQuery.data?.items || []}
+              emptyTitle="No documents attached to this contract"
+            />
           </TabsContent>
 
           <TabsContent value="parties" className="mt-4">
