@@ -83,6 +83,7 @@ from app.modules.renewals.models import (  # noqa: F401
     Obligation,
     ObligationEvidence,
 )
+from app.modules.reports.models import ReportExport, SavedFilter  # noqa: F401
 from app.modules.signatures.models import (  # noqa: F401
     SignatureEvent,
     SignatureParticipant,

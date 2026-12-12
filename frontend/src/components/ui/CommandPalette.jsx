@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   FileText,
@@ -15,16 +15,72 @@ import {
   Users,
 } from "lucide-react";
 import { Dialog, DialogContent } from "@/components/ui/Dialog";
+import { useAuth } from "@/context/AuthContext";
 import { useCommandPalette } from "@/context/CommandPaletteContext";
 import { useTheme } from "@/context/ThemeContext";
+import { apiRequest } from "@/services/apiClient";
 import { cn } from "@/utils/cn";
 
 export function CommandPalette() {
   const { isOpen, close } = useCommandPalette();
   const { theme, toggleTheme } = useTheme();
+  const auth = useAuth();
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
+  const [remoteResults, setRemoteResults] = useState([]);
+
+  useEffect(() => {
+    const q = query.trim();
+    if (!isOpen || q.length < 2 || !auth?.isAuthenticated || !auth?.activeOrganizationId) {
+      return undefined;
+    }
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const res = await apiRequest(`/search?q=${encodeURIComponent(q)}&limit=4`, {
+          signal: controller.signal,
+        });
+        const items = [];
+        for (const c of res.contracts || []) {
+          items.push({
+            id: `search-c-${c.id}`,
+            label: `${c.contract_number} — ${c.title}`,
+            group: "Contract",
+            icon: FileText,
+            run: () => router.push(`/contracts/${c.id}`),
+          });
+        }
+        for (const cp of res.counterparties || []) {
+          items.push({
+            id: `search-cp-${cp.id}`,
+            label: cp.legal_name,
+            group: "Counterparty",
+            icon: Users,
+            run: () => router.push(`/counterparties/${cp.id}`),
+          });
+        }
+        for (const doc of res.documents || []) {
+          items.push({
+            id: `search-doc-${doc.id}`,
+            label: doc.title,
+            group: "Document",
+            icon: FileText,
+            run: () =>
+              router.push(doc.contract_id ? `/contracts/${doc.contract_id}` : "/documents"),
+          });
+        }
+        setRemoteResults(items);
+      } catch {
+        setRemoteResults([]);
+      }
+    }, 180);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [auth?.activeOrganizationId, auth?.isAuthenticated, isOpen, query, router]);
 
   const commands = useMemo(
     () => [
@@ -92,12 +148,13 @@ export function CommandPalette() {
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return commands;
-    return commands.filter(
+    const local = commands.filter(
       (cmd) =>
         cmd.label.toLowerCase().includes(q) ||
         cmd.group.toLowerCase().includes(q)
     );
-  }, [commands, query]);
+    return q.length >= 2 ? [...local, ...remoteResults] : local;
+  }, [commands, query, remoteResults]);
 
   function handleSelect(cmd) {
     close();

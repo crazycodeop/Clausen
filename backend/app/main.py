@@ -21,6 +21,7 @@ from app.modules.organizations.router import router as organizations_router
 from app.modules.outbox.drainer import router as internal_drainer_router
 from app.modules.rbac.router import router as rbac_router
 from app.modules.renewals.router import router as renewals_router
+from app.modules.reports.router import router as reports_router
 from app.modules.signatures.router import router as signatures_router
 from app.modules.templates.router import router as templates_router
 from app.modules.workflows.router import router as workflows_router
@@ -71,6 +72,7 @@ def create_app() -> FastAPI:
     app.include_router(integrations_router, prefix=settings.api_v1_prefix)
     app.include_router(signatures_router, prefix=settings.api_v1_prefix)
     app.include_router(ai_router, prefix=settings.api_v1_prefix)
+    app.include_router(reports_router, prefix=settings.api_v1_prefix)
     app.include_router(internal_drainer_router, prefix=settings.api_v1_prefix)
 
     return app

@@ -1,7 +1,7 @@
 # Implementation Status Tracker
 
 **Last Updated:** 2026-12-12  
-**Current Phase:** Phase 11 — Integrations, Digital Signatures & AI/RAG (Completed)
+**Current Phase:** Phase 12 — Analytics, Unified Search & Reporting (Completed)
 
 ---
 
@@ -21,7 +21,7 @@
 | **Phase 9** | Notifications & Renewals | **Completed** | In-app notifications & preferences, obligation tracking with evidence attachments, idempotent renewal schedule sweeps, and `/api/v1/internal/jobs/drain` + Celery `drain_jobs` verified (`ruff`, 20 `pytest` tests, `eslint`, 8 Vitest tests passing). |
 | **Phase 10** | Integration Engine & Digital Signatures | **Completed** | Alembic `20261212_0007` applied with RLS; AES-256-GCM AAD credential vault (`org:cred`), masked hints, connection tests/rotation/logs, HMAC-SHA256 outbound webhooks, Sandbox/external signature adapters with mandatory `SANDBOX / NON-BINDING TEST SIGNATURE` disclaimer, idempotent webhooks, signed PDF & certificate archival, and `/integrations` & `/signatures` UI verified. |
 | **Phase 11** | AI Intelligence & RAG | **Completed** | Groq/OpenAI-compat LLM adapter + local deterministic fallback, `pgvector` 768-dim HNSW (`hnsw.iterative_scan`) + `tsvector` RRF hybrid RAG with page citations, human-verified metadata extraction (`/ai/tasks/{id}/verify`), clause drafting, AI Playbooks, `/ai` Studio & live Contract Context Drawer verified (`ruff`, 21 `pytest` tests, `eslint`, 8 Vitest tests passing). |
-| **Phase 12** | Analytics & Reporting | Not Started | — |
+| **Phase 12** | Analytics & Reporting | **Completed** | Alembic `20261212_0008` applied with RLS (`saved_filters`, `report_exports`); live SQL portfolio `/analytics/dashboard`, tenant-isolated unified `/search` wired to `Ctrl+K` Command Palette, `/reports` saved filters + CSV/PDF S3 exports, immutable `/audit-logs` explorer, and Executive Dashboard UI verified (`ruff`, 22 `pytest` tests, `eslint`, 8 Vitest tests, `next build` passing). |
 | **Phase 13** | Security & Performance Testing | Not Started | — |
 | **Phase 14** | Deployment & Production Readiness | Not Started | — |
 
@@ -31,5 +31,5 @@
 
 - **Implemented:**
   - Phase 0 Architecture & Engineering Documentation (`docs/`).
-  - Phases 1–11 implemented & verified (Auth/MFA/Orgs, RBAC & RLS, Counterparties, Contracts, Documents/OCR, Clauses/Templates, Workflows/Collaboration, Notifications/Renewals, Integrations/Webhooks/Digital Signatures, Hybrid RAG/Playbooks/Human-Verified AI).
-- **Planned (Not Yet Implemented):** Phases 12–14 (Analytics/Search/Reports, E2E/Security/Perf Verification, Hosted Deployment & CI/CD).
+  - Phases 1–12 implemented & verified (Auth/MFA/Orgs, RBAC & RLS, Counterparties, Contracts, Documents/OCR, Clauses/Templates, Workflows/Collaboration, Notifications/Renewals, Integrations/Webhooks/Digital Signatures, Hybrid RAG/Playbooks/Human-Verified AI, Executive Analytics/Unified Search/CSV+PDF Exports/Audit Trail).
+- **Planned (Not Yet Implemented):** Phases 13–14 (E2E/Security/Perf Verification, Hosted Deployment & CI/CD).
