@@ -12,6 +12,22 @@ from app.modules.auth.models import (  # noqa: F401
     UserMfaRecoveryCode,
     UserSession,
 )
+from app.modules.contracts.models import (  # noqa: F401
+    Contract,
+    ContractCategory,
+    ContractContact,
+    ContractParty,
+    ContractRelationship,
+    ContractStatus,
+    ContractStatusHistory,
+    ContractStatusTransition,
+    ContractTag,
+    ContractTagAssignment,
+)
+from app.modules.counterparties.models import (  # noqa: F401
+    Counterparty,
+    CounterpartyContact,
+)
 from app.modules.organizations.models import (  # noqa: F401
     Department,
     DepartmentMembership,

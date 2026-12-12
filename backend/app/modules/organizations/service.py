@@ -91,6 +91,12 @@ async def create_organization(
         await seed_organization_roles(db, organization_id=org.id, owner_membership=membership)
     except ImportError:
         pass
+    try:
+        from app.modules.contracts.service import seed_contract_defaults
+
+        await seed_contract_defaults(db, organization_id=org.id)
+    except ImportError:
+        pass
 
     await record_audit_log(
         db,

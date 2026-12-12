@@ -1,7 +1,7 @@
 # Implementation Status Tracker
 
 **Last Updated:** 2026-12-12  
-**Current Phase:** Phase 3 — RBAC & Tenant Isolation (Completed)
+**Current Phase:** Phase 5 — Contract Management & Flexible Lifecycle (Completed)
 
 ---
 
@@ -13,8 +13,8 @@
 | **Phase 1** | Design System & Application Foundation | **Completed** | Docker Compose stack (`postgres` + `pgvector`, `redis`, `rustfs` S3, `mailpit`, `api`, `worker`, `frontend`) verified live; Alembic `20261212_0001` (`pgcrypto`, `pg_trgm`, `vector`), `/api/v1/health`, `/api/v1/health/ready`, Celery `ping`, `ruff check`, 7 `pytest` tests, `eslint`, 6 Vitest tests, and `next build` all passing. |
 | **Phase 2** | Authentication, MFA & Organizations | **Completed** | Alembic `20261212_0002` applied; Argon2id auth, email verification via Mailpit, rotating refresh tokens with replay theft detection, AES-256-GCM TOTP MFA + recovery codes, Google OAuth PKCE, sessions/audit, orgs/departments/invitations, and Next.js auth/settings UI verified (`ruff`, 12 `pytest` tests, `eslint`, 8 Vitest tests passing). |
 | **Phase 3** | RBAC & Tenant Isolation | **Completed** | Alembic `20261212_0003` applied; 36 canonical permissions + 6 system roles seeded, `PermissionEvaluator` (resource ACL `deny > allow`, org-wide & dept-scoped roles), `TenantRepository`, non-superuser `clm_app_user`, forced PostgreSQL RLS + immutable `audit_logs` verified (`ruff`, 14 `pytest` tests, `eslint`, 8 Vitest tests passing). |
-| **Phase 4** | Counterparty Management | Not Started | — |
-| **Phase 5** | Contract Management & Flexible Lifecycle | Not Started | — |
+| **Phase 4** | Counterparty Management | **Completed** | Alembic `20261212_0004` applied with RLS; parent/subsidiary hierarchy, unlimited POCs/signatories, GSTIN/PAN + `pg_trgm` duplicate detection, CRM list & detail UI verified. |
+| **Phase 5** | Contract Management & Flexible Lifecycle | **Completed** | Configurable categories & statuses, permissive forward/backward/reopen transitions + optional strict transition matrix, atomic `CON-YYYY-NNNN` numbering, multi-party/contact links, renew/amend/terminate/archive, FTS `search_vector`, and Contract Table + Split Workspace UI verified (`ruff`, 16 `pytest` tests, `eslint`, 8 Vitest tests passing). |
 | **Phase 6** | Document Storage & Processing | Not Started | — |
 | **Phase 7** | Templates & Document Generation | Not Started | — |
 | **Phase 8** | Workflow & Collaboration | Not Started | — |

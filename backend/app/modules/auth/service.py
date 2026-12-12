@@ -200,11 +200,17 @@ async def register_user(
         await db.flush()
         org_id = org.id
 
-        # Seed default RBAC roles if RBAC tables exist (Phase 3 hook)
+        # Seed default RBAC roles and contract defaults
         try:
             from app.modules.rbac.service import seed_organization_roles
 
             await seed_organization_roles(db, organization_id=org.id, owner_membership=membership)
+        except ImportError:
+            pass
+        try:
+            from app.modules.contracts.service import seed_contract_defaults
+
+            await seed_contract_defaults(db, organization_id=org.id)
         except ImportError:
             pass
 
