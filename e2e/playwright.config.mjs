@@ -1,0 +1,12 @@
+import { defineConfig } from "@playwright/test";
+
+export default defineConfig({
+  testDir: "./tests",
+  timeout: 60000,
+  retries: 0,
+  use: {
+    baseURL: process.env.E2E_BASE_URL || "http://localhost:3000",
+    headless: true,
+    viewport: { width: 1440, height: 900 },
+  },
+});

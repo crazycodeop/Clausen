@@ -57,7 +57,7 @@ export default function ReportsPage() {
           filters: {},
         }),
       });
-      queryClient.invalidateQueries({ queryKey: ["report-exports", activeOrganizationId] });
+      queryClient.invalidateQueries({ queryKey: ["report-exports"] });
       notify({ title: "Report export ready for download", tone: "success" });
     } catch (err) {
       notify({ title: "Export failed", description: err.message, tone: "danger" });
@@ -79,7 +79,7 @@ export default function ReportsPage() {
       });
       setFilterName("");
       setFilterQuery("");
-      queryClient.invalidateQueries({ queryKey: ["saved-filters", activeOrganizationId] });
+      queryClient.invalidateQueries({ queryKey: ["saved-filters"] });
       notify({ title: "Saved filter created", tone: "success" });
     } catch (err) {
       notify({ title: "Could not save filter", description: err.message, tone: "danger" });
@@ -88,7 +88,7 @@ export default function ReportsPage() {
 
   async function handleDeleteFilter(id) {
     await apiRequest(`/reports/saved-filters/${id}`, { method: "DELETE" });
-    queryClient.invalidateQueries({ queryKey: ["saved-filters", activeOrganizationId] });
+    queryClient.invalidateQueries({ queryKey: ["saved-filters"] });
   }
 
   return (

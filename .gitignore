@@ -31,3 +31,5 @@ Thumbs.db
 # Scratch / Local storage
 tmp/
 *.log
+e2e/test-results/
+e2e/playwright-report/
