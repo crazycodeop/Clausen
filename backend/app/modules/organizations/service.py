@@ -169,12 +169,16 @@ async def update_current_organization(
 
 async def list_departments(db: AsyncSession, *, ctx: TenantContext) -> list[DepartmentItem]:
     rows = (
-        await db.execute(
-            select(Department)
-            .where(Department.organization_id == ctx.organization_id)
-            .order_by(Department.name.asc())
+        (
+            await db.execute(
+                select(Department)
+                .where(Department.organization_id == ctx.organization_id)
+                .order_by(Department.name.asc())
+            )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     return [
         DepartmentItem(
             id=d.id,
@@ -323,12 +327,16 @@ async def list_members(db: AsyncSession, *, ctx: TenantContext) -> list[MemberIt
     ).all()
 
     dept_rows = (
-        await db.execute(
-            select(DepartmentMembership).where(
-                DepartmentMembership.organization_id == ctx.organization_id
+        (
+            await db.execute(
+                select(DepartmentMembership).where(
+                    DepartmentMembership.organization_id == ctx.organization_id
+                )
             )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     depts_by_member: dict[UUID, list[UUID]] = {}
     for dm in dept_rows:
         depts_by_member.setdefault(dm.membership_id, []).append(dm.department_id)
@@ -386,7 +394,9 @@ async def update_member(
                         Department.id.in_(payload.department_ids),
                     )
                 )
-            ).scalars().all()
+            )
+            .scalars()
+            .all()
         )
         if len(valid_depts) != len(set(payload.department_ids)):
             raise NotFoundError("One or more departments were not found in this workspace.")
@@ -415,7 +425,9 @@ async def update_member(
                     DepartmentMembership.membership_id == mem.id,
                 )
             )
-        ).scalars().all()
+        )
+        .scalars()
+        .all()
     )
     return MemberItem(
         id=mem.id,
@@ -463,12 +475,16 @@ def _invitation_item(inv: OrganizationInvitation) -> InvitationItem:
 
 async def list_invitations(db: AsyncSession, *, ctx: TenantContext) -> list[InvitationItem]:
     rows = (
-        await db.execute(
-            select(OrganizationInvitation)
-            .where(OrganizationInvitation.organization_id == ctx.organization_id)
-            .order_by(OrganizationInvitation.created_at.desc())
+        (
+            await db.execute(
+                select(OrganizationInvitation)
+                .where(OrganizationInvitation.organization_id == ctx.organization_id)
+                .order_by(OrganizationInvitation.created_at.desc())
+            )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     return [_invitation_item(inv) for inv in rows]
 
 
@@ -503,7 +519,9 @@ async def create_invitation(
                         Department.id.in_(payload.department_ids),
                     )
                 )
-            ).scalars().all()
+            )
+            .scalars()
+            .all()
         )
         if len(found_depts) != len(set(payload.department_ids)):
             raise NotFoundError("One or more specified departments do not exist.")
@@ -598,9 +616,7 @@ async def accept_invitation(
 
     inv = (
         await db.execute(
-            select(OrganizationInvitation).where(
-                OrganizationInvitation.token_hash == token_hash
-            )
+            select(OrganizationInvitation).where(OrganizationInvitation.token_hash == token_hash)
         )
     ).scalar_one_or_none()
     if not inv or inv.status != "pending" or inv.expires_at <= now:

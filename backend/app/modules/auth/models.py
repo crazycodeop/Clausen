@@ -78,9 +78,7 @@ class UserSession(Base):
     """Active/revoked device session for visibility and remote revocation."""
 
     __tablename__ = "user_sessions"
-    __table_args__ = (
-        Index("idx_sessions_user_active", "user_id", "revoked_at", "expires_at"),
-    )
+    __table_args__ = (Index("idx_sessions_user_active", "user_id", "revoked_at", "expires_at"),)
 
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid7)
     user_id: Mapped[UUID] = mapped_column(

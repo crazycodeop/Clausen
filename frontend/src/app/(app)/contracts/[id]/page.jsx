@@ -10,13 +10,13 @@ import {
   Copy,
   FilePlus2,
   FileText,
-  GitFork,
   History,
   MessageSquare,
   RefreshCw,
   Sparkles,
   XOctagon,
 } from "lucide-react";
+import { ContractContextDrawer } from "@/components/contracts/ContractContextDrawer";
 import { FileDropzone } from "@/components/documents/FileDropzone";
 import { Badge, StatusPill } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -411,19 +411,11 @@ export default function ContractDetailPage({ params }) {
         </Tabs>
 
         {drawerMode ? (
-          <aside className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-3">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                {drawerMode === "ai" ? "AI Contract Intelligence" : "Collaboration"}
-              </span>
-              <GitFork className="h-3.5 w-3.5 text-[var(--text-muted)]" />
-            </div>
-            <p className="text-xs text-[var(--text-secondary)]">
-              {drawerMode === "ai"
-                ? "AI extraction, risk playbooks, and page-cited RAG Q&A connect directly in Phase 11."
-                : "Threaded contract comments, @mentions, and action items connect directly in Phase 8."}
-            </p>
-          </aside>
+          <ContractContextDrawer
+            contractId={id}
+            mode={drawerMode}
+            onClose={() => setDrawerMode(null)}
+          />
         ) : null}
       </div>
     </div>

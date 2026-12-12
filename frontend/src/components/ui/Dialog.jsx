@@ -55,3 +55,29 @@ export function DialogContent({
     </DialogPrimitive.Portal>
   );
 }
+
+export function DialogHeader({ className, ...props }) {
+  return <div className={cn("mb-3 flex flex-col gap-1", className)} {...props} />;
+}
+
+export function DialogFooter({ className, ...props }) {
+  return <div className={cn("mt-4 flex items-center justify-end gap-2", className)} {...props} />;
+}
+
+export function DialogTitle({ className, ...props }) {
+  return (
+    <DialogPrimitive.Title
+      className={cn("text-base font-semibold text-[var(--text-primary)]", className)}
+      {...props}
+    />
+  );
+}
+
+export function DialogDescription({ className, ...props }) {
+  return (
+    <DialogPrimitive.Description
+      className={cn("text-sm text-[var(--text-secondary)]", className)}
+      {...props}
+    />
+  );
+}

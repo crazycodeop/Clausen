@@ -202,9 +202,7 @@ async def forgot_password(
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, str]:
     await auth_service.request_password_reset(db, email=payload.email)
-    return {
-        "message": "If an account exists for this email, a password reset link has been sent."
-    }
+    return {"message": "If an account exists for this email, a password reset link has been sent."}
 
 
 @router.post("/reset-password")

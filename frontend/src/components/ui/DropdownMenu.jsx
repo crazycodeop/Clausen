@@ -43,6 +43,18 @@ export function DropdownMenuItem({ className, danger = false, ...props }) {
   );
 }
 
+export function DropdownMenuLabel({ className, ...props }) {
+  return (
+    <DropdownMenuPrimitive.Label
+      className={cn(
+        "px-2.5 py-1.5 text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]",
+        className
+      )}
+      {...props}
+    />
+  );
+}
+
 export function DropdownMenuSeparator({ className, ...props }) {
   return (
     <DropdownMenuPrimitive.Separator

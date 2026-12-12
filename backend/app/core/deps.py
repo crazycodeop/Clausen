@@ -41,8 +41,10 @@ class TenantContext:
 def extract_client_meta(request: Request) -> tuple[str | None, str | None, str | None]:
     """Extract client IP, User-Agent, and X-Request-Id safely."""
     forwarded = request.headers.get("X-Forwarded-For")
-    ip_addr = forwarded.split(",")[0].strip() if forwarded else (
-        request.client.host if request.client else None
+    ip_addr = (
+        forwarded.split(",")[0].strip()
+        if forwarded
+        else (request.client.host if request.client else None)
     )
     user_agent = request.headers.get("User-Agent")
     request_id = getattr(request.state, "request_id", None)

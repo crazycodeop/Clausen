@@ -56,9 +56,7 @@ logger = structlog.get_logger("pactforge.api")
 class RequestContextMiddleware(BaseHTTPMiddleware):
     """Attach X-Request-Id, log request timing, and enforce security headers."""
 
-    async def dispatch(
-        self, request: Request, call_next: RequestResponseEndpoint
-    ) -> Response:
+    async def dispatch(self, request: Request, call_next: RequestResponseEndpoint) -> Response:
         request_id = request.headers.get("X-Request-Id") or str(uuid.uuid4())
         request.state.request_id = request_id
         start = time.perf_counter()

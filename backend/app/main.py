@@ -9,16 +9,19 @@ from app.core.database import engine
 from app.core.exceptions import register_exception_handlers
 from app.core.health import router as health_router
 from app.core.middleware import RequestContextMiddleware, configure_logging
+from app.modules.ai.router import router as ai_router
 from app.modules.auth.router import router as auth_router
 from app.modules.collaboration.router import router as collaboration_router
 from app.modules.contracts.router import router as contracts_router
 from app.modules.counterparties.router import router as counterparties_router
 from app.modules.documents.router import router as documents_router
+from app.modules.integrations.router import router as integrations_router
 from app.modules.notifications.router import router as notifications_router
 from app.modules.organizations.router import router as organizations_router
 from app.modules.outbox.drainer import router as internal_drainer_router
 from app.modules.rbac.router import router as rbac_router
 from app.modules.renewals.router import router as renewals_router
+from app.modules.signatures.router import router as signatures_router
 from app.modules.templates.router import router as templates_router
 from app.modules.workflows.router import router as workflows_router
 
@@ -65,6 +68,9 @@ def create_app() -> FastAPI:
     app.include_router(collaboration_router, prefix=settings.api_v1_prefix)
     app.include_router(notifications_router, prefix=settings.api_v1_prefix)
     app.include_router(renewals_router, prefix=settings.api_v1_prefix)
+    app.include_router(integrations_router, prefix=settings.api_v1_prefix)
+    app.include_router(signatures_router, prefix=settings.api_v1_prefix)
+    app.include_router(ai_router, prefix=settings.api_v1_prefix)
     app.include_router(internal_drainer_router, prefix=settings.api_v1_prefix)
 
     return app

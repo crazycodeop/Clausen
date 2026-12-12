@@ -1,5 +1,17 @@
 """Centralized model registry imported by Alembic and application startup."""
 
+from app.modules.ai.models import (  # noqa: F401
+    AIConfiguration,
+    AIConversation,
+    AIMessage,
+    AIPlaybook,
+    AIPlaybookRule,
+    AIPlaybookRun,
+    AIPrompt,
+    AITask,
+    DocumentChunk,
+    DocumentEmbedding,
+)
 from app.modules.audit.models import AuditLog  # noqa: F401
 from app.modules.auth.models import (  # noqa: F401
     EmailVerificationToken,
@@ -40,6 +52,13 @@ from app.modules.documents.models import (  # noqa: F401
     DocumentComment,
     DocumentVersion,
 )
+from app.modules.integrations.models import (  # noqa: F401
+    InboundWebhookEvent,
+    IntegrationCredential,
+    IntegrationLog,
+    WebhookDelivery,
+    WebhookEndpoint,
+)
 from app.modules.notifications.models import (  # noqa: F401
     Notification,
     NotificationPreference,
@@ -63,6 +82,12 @@ from app.modules.renewals.models import (  # noqa: F401
     ContractRenewal,
     Obligation,
     ObligationEvidence,
+)
+from app.modules.signatures.models import (  # noqa: F401
+    SignatureEvent,
+    SignatureParticipant,
+    SignatureProvider,
+    SignatureRequest,
 )
 from app.modules.templates.models import (  # noqa: F401
     Clause,

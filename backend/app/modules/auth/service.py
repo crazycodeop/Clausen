@@ -261,9 +261,7 @@ async def verify_email_token(
 
     row = (
         await db.execute(
-            select(EmailVerificationToken).where(
-                EmailVerificationToken.token_hash == token_hash
-            )
+            select(EmailVerificationToken).where(EmailVerificationToken.token_hash == token_hash)
         )
     ).scalar_one_or_none()
     if not row or row.used_at is not None or row.expires_at <= now:
@@ -494,13 +492,17 @@ async def _verify_user_mfa_factor_or_recovery(
 ) -> bool:
     """Validate either an active TOTP code (with timestep replay guard) or recovery code."""
     methods = (
-        await db.execute(
-            select(UserMfaMethod).where(
-                UserMfaMethod.user_id == user.id,
-                UserMfaMethod.is_verified.is_(True),
+        (
+            await db.execute(
+                select(UserMfaMethod).where(
+                    UserMfaMethod.user_id == user.id,
+                    UserMfaMethod.is_verified.is_(True),
+                )
             )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
 
     now = datetime.now(UTC)
     for method in methods:
@@ -617,11 +619,7 @@ async def rotate_refresh_token(
     token_hash = sha256_hex(raw_refresh_token)
     now = datetime.now(UTC)
 
-    stmt = (
-        select(RefreshToken)
-        .where(RefreshToken.token_hash == token_hash)
-        .with_for_update()
-    )
+    stmt = select(RefreshToken).where(RefreshToken.token_hash == token_hash).with_for_update()
     token_row = (await db.execute(stmt)).scalar_one_or_none()
     if not token_row:
         raise AuthenticationError("Invalid refresh token.", code="INVALID_REFRESH_TOKEN")
@@ -984,13 +982,17 @@ async def list_sessions(
     current_session_id: UUID,
 ) -> list[SessionItem]:
     rows = (
-        await db.execute(
-            select(UserSession)
-            .where(UserSession.user_id == user_id)
-            .order_by(UserSession.last_active_at.desc())
-            .limit(25)
+        (
+            await db.execute(
+                select(UserSession)
+                .where(UserSession.user_id == user_id)
+                .order_by(UserSession.last_active_at.desc())
+                .limit(25)
+            )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     return [
         SessionItem(
             id=row.id,
@@ -1011,13 +1013,17 @@ async def list_sessions(
 
 async def list_login_history(db: AsyncSession, *, user_id: UUID) -> list[LoginAttemptItem]:
     rows = (
-        await db.execute(
-            select(LoginAttempt)
-            .where(LoginAttempt.user_id == user_id)
-            .order_by(LoginAttempt.created_at.desc())
-            .limit(30)
+        (
+            await db.execute(
+                select(LoginAttempt)
+                .where(LoginAttempt.user_id == user_id)
+                .order_by(LoginAttempt.created_at.desc())
+                .limit(30)
+            )
         )
-    ).scalars().all()
+        .scalars()
+        .all()
+    )
     return [
         LoginAttemptItem(
             id=row.id,

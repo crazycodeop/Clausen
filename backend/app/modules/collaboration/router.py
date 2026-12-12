@@ -368,8 +368,7 @@ async def create_external_link(
         subject=f"External Review Request: {contract.title}",
         template_key="external_review_invite",
         html_body=(
-            f"<p>Hello {link.recipient_name},</p>"
-            f"<p><a href='{review_url}'>Review Contract</a></p>"
+            f"<p>Hello {link.recipient_name},</p><p><a href='{review_url}'>Review Contract</a></p>"
         ),
         text_body=f"Review {contract.title}:\n{review_url}\n",
         organization_id=ctx.organization_id,
