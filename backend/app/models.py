@@ -12,6 +12,11 @@ from app.modules.auth.models import (  # noqa: F401
     UserMfaRecoveryCode,
     UserSession,
 )
+from app.modules.collaboration.models import (  # noqa: F401
+    ActionItem,
+    ContractComment,
+    ExternalCollaborationLink,
+)
 from app.modules.contracts.models import (  # noqa: F401
     Contract,
     ContractCategory,
@@ -35,6 +40,10 @@ from app.modules.documents.models import (  # noqa: F401
     DocumentComment,
     DocumentVersion,
 )
+from app.modules.notifications.models import (  # noqa: F401
+    Notification,
+    NotificationPreference,
+)
 from app.modules.organizations.models import (  # noqa: F401
     Department,
     DepartmentMembership,
@@ -50,9 +59,24 @@ from app.modules.rbac.models import (  # noqa: F401
     RolePermission,
     UserRoleAssignment,
 )
+from app.modules.renewals.models import (  # noqa: F401
+    ContractRenewal,
+    Obligation,
+    ObligationEvidence,
+)
 from app.modules.templates.models import (  # noqa: F401
     Clause,
     ClauseVersion,
     Template,
     TemplateVersion,
+)
+from app.modules.workflows.models import (  # noqa: F401
+    ApprovalDecision,
+    ApprovalRequest,
+    Workflow,
+    WorkflowEdge,
+    WorkflowInstance,
+    WorkflowNode,
+    WorkflowStepExecution,
+    WorkflowVersion,
 )

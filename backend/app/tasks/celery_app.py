@@ -24,3 +24,18 @@ celery_app.conf.update(
 def ping() -> dict[str, str]:
     """Lightweight worker health check task."""
     return {"status": "pong", "runtime_mode": settings.runtime_mode}
+
+
+@celery_app.task(name="app.tasks.drain_jobs")
+def drain_jobs() -> dict[str, int]:
+    """Run outbox, SLA escalation, and renewal sweep cycle inside Celery worker."""
+    import asyncio
+
+    from app.core.database import async_session_factory
+    from app.modules.outbox.drainer import run_drain_cycle
+
+    async def _run() -> dict[str, int]:
+        async with async_session_factory() as db:
+            return await run_drain_cycle(db)
+
+    return asyncio.run(_run())

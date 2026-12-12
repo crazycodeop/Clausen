@@ -1,7 +1,7 @@
 # Implementation Status Tracker
 
 **Last Updated:** 2026-12-12  
-**Current Phase:** Phase 7 — Templates & Document Generation (Completed)
+**Current Phase:** Phase 9 — Notifications, Renewals & Obligations (Completed)
 
 ---
 
@@ -17,8 +17,8 @@
 | **Phase 5** | Contract Management & Flexible Lifecycle | **Completed** | Configurable categories & statuses, permissive forward/backward/reopen transitions + optional strict transition matrix, atomic `CON-YYYY-NNNN` numbering, multi-party/contact links, renew/amend/terminate/archive, FTS `search_vector`, and Contract Table + Split Workspace UI verified (`ruff`, 16 `pytest` tests, `eslint`, 8 Vitest tests passing). |
 | **Phase 6** | Document Storage & Processing | **Completed** | Alembic `20261212_0005` applied with RLS; presigned S3 upload/download (`rustfs`), SHA-256 checksum & quota enforcement, `pypdf`/DOCX/OCR text extraction, immutable versioning, restore, redline diff, comments/annotations, `FileDropzone`, and `PDF.js` dynamic viewer verified. |
 | **Phase 7** | Templates & Document Generation | **Completed** | Versioned Clause Library, TipTap dynamic template builder & `docxtpl`/`ReportLab` PDF/DOCX generator, live variable preview bound to contracts/counterparties verified (`ruff`, 18 `pytest` tests, `eslint`, 8 Vitest tests passing). |
-| **Phase 8** | Workflow & Collaboration | Not Started | — |
-| **Phase 9** | Notifications & Renewals | Not Started | — |
+| **Phase 8** | Workflow & Collaboration | **Completed** | Alembic `20261212_0006` applied with RLS; React Flow visual builder, graph validator, safe declarative condition AST, immutable workflow versioning, sequential/parallel/any approvals & delegation, threaded comments with `@mentions`, action items, and token-scoped external review links verified. |
+| **Phase 9** | Notifications & Renewals | **Completed** | In-app notifications & preferences, obligation tracking with evidence attachments, idempotent renewal schedule sweeps, and `/api/v1/internal/jobs/drain` + Celery `drain_jobs` verified (`ruff`, 20 `pytest` tests, `eslint`, 8 Vitest tests passing). |
 | **Phase 10** | Integration Engine & Digital Signatures | Not Started | — |
 | **Phase 11** | AI Intelligence & RAG | Not Started | — |
 | **Phase 12** | Analytics & Reporting | Not Started | — |
