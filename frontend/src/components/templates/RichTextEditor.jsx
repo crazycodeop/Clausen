@@ -5,7 +5,7 @@ import dynamic from "next/dynamic";
 const RichTextEditorDynamic = dynamic(() => import("./RichTextEditorClient"), {
   ssr: false,
   loading: () => (
-    <div className="min-h-56 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] p-4 text-xs text-[var(--text-muted)]">
+    <div className="min-h-72 rounded-[8px] border border-border bg-card p-5 text-xs text-muted-foreground shadow-[var(--shadow-xs)]">
       Loading rich text editor...
     </div>
   ),

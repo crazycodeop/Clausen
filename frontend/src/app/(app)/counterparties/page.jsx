@@ -1,12 +1,17 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Building2, Plus, Search } from "lucide-react";
-import { Badge, StatusPill } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
-import { DataTable } from "@/components/ui/DataTable";
+import { DataTable } from "@/components/data-table";
+import { FormField } from "@/components/form-field";
+import { PageHeader } from "@/components/page-header";
+import { StatusBadge, StatusPill } from "@/components/status-badge";
+import { useToast } from "@/components/toast-provider";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
@@ -14,20 +19,23 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/Dialog";
-import { Input } from "@/components/ui/Input";
-import { useToast } from "@/components/ui/Toast";
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { useAuth } from "@/context/AuthContext";
 import { apiRequest } from "@/services/apiClient";
 
-export default function CounterpartiesPage() {
+function CounterpartiesPageInner() {
+  const searchParams = useSearchParams();
   const queryClient = useQueryClient();
   const { notify } = useToast();
   const { isAuthenticated, activeOrganizationId } = useAuth();
 
   const [query, setQuery] = useState("");
   const [orgType, setOrgType] = useState("");
-  const [modalOpen, setModalOpen] = useState(false);
+  const newParam = searchParams.get("new");
+  const [prevNewParam, setPrevNewParam] = useState(newParam);
+  const [modalOpen, setModalOpen] = useState(() => newParam === "1");
   const [duplicates, setDuplicates] = useState([]);
   const [form, setForm] = useState({
     legal_name: "",
@@ -38,6 +46,13 @@ export default function CounterpartiesPage() {
     industry: "",
     parent_counterparty_id: "",
   });
+
+  if (newParam !== prevNewParam) {
+    setPrevNewParam(newParam);
+    if (newParam === "1") {
+      setModalOpen(true);
+    }
+  }
 
   const listQuery = useQuery({
     queryKey: ["counterparties", activeOrganizationId, query, orgType],
@@ -86,57 +101,60 @@ export default function CounterpartiesPage() {
   }
 
   return (
-    <div className="mx-auto max-w-6xl space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
-            Counterparties CRM
-          </h1>
-          <p className="mt-1 text-sm text-[var(--text-secondary)]">
-            Manage vendors, customers, partners, tax identifiers, hierarchies, and authorized signatories.
-          </p>
-        </div>
-
-        <Button onClick={() => setModalOpen(true)}>
-          <Plus className="h-4 w-4" />
-          New Counterparty
-        </Button>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="relative flex-1 min-w-60">
-          <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-[var(--text-muted)]" />
-          <Input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search legal name, GSTIN, PAN..."
-            className="pl-9"
-          />
-        </div>
-        <select
-          value={orgType}
-          onChange={(e) => setOrgType(e.target.value)}
-          className="h-9 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-sm"
-        >
-          <option value="">All types</option>
-          <option value="vendor">Vendor</option>
-          <option value="customer">Customer</option>
-          <option value="partner">Partner</option>
-          <option value="landlord">Landlord</option>
-        </select>
-      </div>
+    <div className="w-full space-y-5">
+      <PageHeader
+        eyebrow="Entity Directory"
+        title="Counterparties CRM"
+        description="Manage vendors, customers, partners, tax identifiers, hierarchies, and authorized signatories."
+        actions={
+          <Button size="sm" onClick={() => setModalOpen(true)}>
+            <Plus className="size-3.5" />
+            New Counterparty
+          </Button>
+        }
+      />
 
       <DataTable
+        columnToggle
+        paginated
+        pageSize={15}
+        toolbarLeft={
+          <div className="flex flex-1 flex-wrap items-center gap-2">
+            <div className="relative min-w-60 max-w-md flex-1">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search legal name, GSTIN, PAN..."
+                className="h-8 pl-8 text-xs"
+              />
+            </div>
+            <NativeSelect
+              size="sm"
+              value={orgType}
+              onChange={(e) => setOrgType(e.target.value)}
+              aria-label="Filter by counterparty type"
+              className="w-40"
+            >
+              <NativeSelectOption value="">All types</NativeSelectOption>
+              <NativeSelectOption value="vendor">Vendor</NativeSelectOption>
+              <NativeSelectOption value="customer">Customer</NativeSelectOption>
+              <NativeSelectOption value="partner">Partner</NativeSelectOption>
+              <NativeSelectOption value="landlord">Landlord</NativeSelectOption>
+            </NativeSelect>
+          </div>
+        }
         columns={[
           {
             key: "legal_name",
             header: "Legal Name",
+            sortable: true,
             render: (row) => (
               <Link
                 href={`/counterparties/${row.id}`}
-                className="flex items-center gap-2 font-medium text-[var(--text-primary)] hover:text-[var(--accent-primary)]"
+                className="flex items-center gap-2 font-medium text-foreground hover:text-primary hover:underline"
               >
-                <Building2 className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+                <Building2 className="size-3.5 text-primary/70" />
                 <span>{row.legal_name}</span>
               </Link>
             ),
@@ -144,22 +162,25 @@ export default function CounterpartiesPage() {
           {
             key: "organization_type",
             header: "Type",
-            render: (row) => <Badge tone="neutral">{row.organization_type}</Badge>,
+            sortable: true,
+            render: (row) => <StatusBadge tone="neutral">{row.organization_type}</StatusBadge>,
           },
           {
             key: "gstin",
             header: "GSTIN / Tax ID",
-            cellClassName: "font-mono-meta text-xs text-[var(--text-secondary)]",
+            cellClassName: "font-mono-meta text-xs text-muted-foreground",
             render: (row) => row.gstin || row.pan || row.tax_id_other || "—",
           },
           {
             key: "contacts_count",
             header: "Contacts",
+            sortable: true,
             cellClassName: "font-mono-meta text-xs",
           },
           {
             key: "status",
             header: "Status",
+            sortable: true,
             render: (row) => (
               <StatusPill
                 status={row.status}
@@ -172,6 +193,12 @@ export default function CounterpartiesPage() {
         loading={listQuery.isLoading}
         emptyTitle="No counterparties yet"
         emptyDescription="Add your first vendor, customer, or partner organization."
+        emptyAction={
+          <Button size="sm" onClick={() => setModalOpen(true)}>
+            <Plus className="size-3.5" />
+            New Counterparty
+          </Button>
+        }
       />
 
       <Dialog open={modalOpen} onOpenChange={setModalOpen}>
@@ -179,7 +206,7 @@ export default function CounterpartiesPage() {
           <DialogHeader>
             <DialogTitle>New Counterparty Organization</DialogTitle>
             <DialogDescription>
-              Duplicate checks run automatically against legal names and GSTIN/PAN.
+              Duplicate checks run automatically against legal names and tax identifiers.
             </DialogDescription>
           </DialogHeader>
 
@@ -188,96 +215,89 @@ export default function CounterpartiesPage() {
               e.preventDefault();
               submitCounterparty(false);
             }}
-            className="mt-4 space-y-3"
+            className="space-y-4"
           >
-            <div>
-              <label className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">
-                Legal Name
-              </label>
+            <FormField label="Legal Name" htmlFor="cp-legal-name" required>
               <Input
+                id="cp-legal-name"
                 required
+                className="h-9"
                 value={form.legal_name}
                 onChange={(e) => setForm((f) => ({ ...f, legal_name: e.target.value }))}
                 placeholder="Acme Cloud Services Pvt Ltd"
               />
-            </div>
+            </FormField>
 
             <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">
-                  Type
-                </label>
-                <select
+              <FormField label="Type" htmlFor="cp-type">
+                <NativeSelect
+                  id="cp-type"
+                  className="w-full"
                   value={form.organization_type}
                   onChange={(e) => setForm((f) => ({ ...f, organization_type: e.target.value }))}
-                  className="h-9 w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 text-sm"
                 >
-                  <option value="vendor">Vendor</option>
-                  <option value="customer">Customer</option>
-                  <option value="partner">Partner</option>
-                  <option value="landlord">Landlord</option>
-                </select>
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">
-                  Country (ISO)
-                </label>
+                  <NativeSelectOption value="vendor">Vendor</NativeSelectOption>
+                  <NativeSelectOption value="customer">Customer</NativeSelectOption>
+                  <NativeSelectOption value="partner">Partner</NativeSelectOption>
+                  <NativeSelectOption value="landlord">Landlord</NativeSelectOption>
+                </NativeSelect>
+              </FormField>
+              <FormField label="Country (ISO)" htmlFor="cp-country">
                 <Input
+                  id="cp-country"
                   maxLength={2}
                   value={form.country_code}
                   onChange={(e) => setForm((f) => ({ ...f, country_code: e.target.value.toUpperCase() }))}
-                  className="font-mono-meta"
+                  className="h-9 font-mono-meta"
                 />
-              </div>
+              </FormField>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">
-                  GSTIN
-                </label>
+              <FormField label="GSTIN" htmlFor="cp-gstin">
                 <Input
+                  id="cp-gstin"
                   value={form.gstin}
                   onChange={(e) => setForm((f) => ({ ...f, gstin: e.target.value }))}
                   placeholder="27AABCU9603R1ZM"
-                  className="font-mono-meta"
+                  className="h-9 font-mono-meta"
                 />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">
-                  PAN
-                </label>
+              </FormField>
+              <FormField label="PAN" htmlFor="cp-pan">
                 <Input
+                  id="cp-pan"
                   value={form.pan}
                   onChange={(e) => setForm((f) => ({ ...f, pan: e.target.value }))}
                   placeholder="AABCU9603R"
-                  className="font-mono-meta"
+                  className="h-9 font-mono-meta"
                 />
-              </div>
+              </FormField>
             </div>
 
             {duplicates.length > 0 ? (
-              <div className="rounded-md border border-[var(--status-warning)] bg-[var(--status-warning-bg)] p-3 text-xs space-y-2">
-                <div className="flex items-center gap-1.5 font-semibold text-[var(--text-primary)]">
-                  <AlertTriangle className="h-4 w-4 text-[var(--status-warning)]" />
+              <Alert className="border-warning/40 bg-warning-subtle text-foreground">
+                <AlertTriangle className="size-4 text-warning" />
+                <AlertTitle className="text-xs font-semibold">
                   Possible duplicate counterparties detected
-                </div>
-                <ul className="space-y-1 text-[var(--text-secondary)]">
-                  {duplicates.map((d) => (
-                    <li key={d.id}>
-                      {d.legal_name} ({d.match_reason}, score {d.similarity_score})
-                    </li>
-                  ))}
-                </ul>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => submitCounterparty(true)}
-                >
-                  Create Anyway
-                </Button>
-              </div>
+                </AlertTitle>
+                <AlertDescription className="space-y-2 text-xs">
+                  <ul className="space-y-1">
+                    {duplicates.map((d) => (
+                      <li key={d.id}>
+                        {d.legal_name} ({d.match_reason}, score {d.similarity_score})
+                      </li>
+                    ))}
+                  </ul>
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="secondary"
+                    onClick={() => submitCounterparty(true)}
+                  >
+                    Create Anyway
+                  </Button>
+                </AlertDescription>
+              </Alert>
             ) : null}
 
             <DialogFooter>
@@ -290,5 +310,13 @@ export default function CounterpartiesPage() {
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+export default function CounterpartiesPage() {
+  return (
+    <Suspense fallback={null}>
+      <CounterpartiesPageInner />
+    </Suspense>
   );
 }

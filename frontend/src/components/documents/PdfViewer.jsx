@@ -5,8 +5,8 @@ import dynamic from "next/dynamic";
 const PdfViewerDynamic = dynamic(() => import("./PdfViewerClient"), {
   ssr: false,
   loading: () => (
-    <div className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] p-6 text-center text-xs text-[var(--text-muted)]">
-      Loading PDF viewer...
+    <div className="rounded-[8px] border border-border bg-secondary/50 p-6 text-center text-xs text-muted-foreground">
+      Loading document viewer...
     </div>
   ),
 });

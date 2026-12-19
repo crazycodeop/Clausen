@@ -2,13 +2,19 @@
 
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { BookOpen, Eye, FileOutput, Plus } from "lucide-react";
+import { BookMarked, Eye, FileOutput, Plus } from "lucide-react";
+import { PageHeader } from "@/components/page-header";
+import { StatusBadge } from "@/components/status-badge";
 import { RichTextEditor } from "@/components/templates/RichTextEditor";
-import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Input";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/Tabs";
-import { useToast } from "@/components/ui/Toast";
+import { useToast } from "@/components/toast-provider";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { ScrollArea } from "@/components/ui/scroll-area";
+import { Separator } from "@/components/ui/separator";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/context/AuthContext";
 import { apiRequest } from "@/services/apiClient";
 
@@ -144,82 +150,92 @@ export default function TemplatesPage() {
   }
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
-          Templates & Clause Library
-        </h1>
-        <p className="mt-1 text-sm text-[var(--text-secondary)]">
-          Author reusable versioned clauses, assemble dynamic TipTap templates, preview variables live, and generate PDF/DOCX documents.
-        </p>
-      </div>
+    <div className="w-full space-y-6">
+      <PageHeader
+        eyebrow="Authoring Studio"
+        title="Templates & Clause Library"
+        description="Author reusable versioned clauses, assemble dynamic contract templates, preview variables live, and generate PDF or DOCX agreements."
+      />
 
       <Tabs defaultValue="builder">
-        <TabsList>
-          <TabsTrigger value="builder">Template Builder & Generator</TabsTrigger>
-          <TabsTrigger value="clauses">Clause Library</TabsTrigger>
-        </TabsList>
+        <div className="border-b border-border">
+          <TabsList variant="line" className="h-10">
+            <TabsTrigger value="builder">Template Builder & Generator</TabsTrigger>
+            <TabsTrigger value="clauses">Clause Library</TabsTrigger>
+          </TabsList>
+        </div>
 
         <TabsContent value="builder" className="mt-4 space-y-5">
-          <div className="grid gap-5 lg:grid-cols-[240px_1fr_320px]">
+          <div className="grid gap-5 xl:grid-cols-[260px_minmax(0,1fr)_340px]">
             {/* Left Clause & Placeholder Rail */}
-            <aside className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5 space-y-4">
-              <div>
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-2">
-                  Insert Placeholder
+            <Card className="gap-4 py-4 shadow-[var(--shadow-sm)]">
+              <CardContent className="space-y-4 px-4">
+                <div>
+                  <div className="mb-2 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
+                    Insert Placeholder
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {PLACEHOLDERS.map((key) => (
+                      <button
+                        key={key}
+                        type="button"
+                        onClick={() =>
+                          setInsertReq({ text: ` {{${key}}} `, id: Date.now() })
+                        }
+                        className="rounded-md border border-border bg-muted/50 px-2 py-0.5 font-mono-meta text-[11px] text-foreground transition-colors hover:border-input hover:bg-accent"
+                      >
+                        {`{{${key}}}`}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {PLACEHOLDERS.map((key) => (
-                    <button
-                      key={key}
-                      type="button"
-                      onClick={() =>
-                        setInsertReq({ text: ` {{${key}}} `, id: Date.now() })
-                      }
-                      className="rounded border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] px-2 py-0.5 font-mono-meta text-[11px] hover:border-[var(--accent-primary)] cursor-pointer"
-                    >
-                      {`{{${key}}}`}
-                    </button>
-                  ))}
-                </div>
-              </div>
 
-              <div className="border-t border-[var(--border-subtle)] pt-3">
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)] mb-2">
-                  Insert Library Clause
-                </div>
-                <div className="space-y-1.5">
-                  {(clausesQuery.data || []).map((c) => (
-                    <button
-                      key={c.id}
-                      type="button"
-                      onClick={() =>
-                        setInsertReq({
-                          text: ` ${c.current_version?.content_text || ""} `,
-                          id: Date.now(),
-                        })
-                      }
-                      className="w-full rounded border border-[var(--border-subtle)] px-2.5 py-1.5 text-left text-xs hover:bg-[var(--bg-surface-hover)] cursor-pointer"
-                    >
-                      <div className="font-medium truncate">{c.title}</div>
-                      <div className="text-[10px] text-[var(--text-muted)]">{c.category}</div>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </aside>
+                <Separator />
 
-            {/* Center TipTap Editor */}
-            <form onSubmit={handleCreateTemplate} className="space-y-3">
-              <div className="flex gap-2">
+                <div>
+                  <div className="mb-2 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
+                    Insert Library Clause
+                  </div>
+                  <ScrollArea className="max-h-72 pr-1">
+                    <div className="space-y-1.5">
+                      {(clausesQuery.data || []).length === 0 ? (
+                        <p className="text-xs text-muted-foreground">No saved clauses yet.</p>
+                      ) : (
+                        (clausesQuery.data || []).map((c) => (
+                          <button
+                            key={c.id}
+                            type="button"
+                            onClick={() =>
+                              setInsertReq({
+                                text: ` ${c.current_version?.content_text || ""} `,
+                                id: Date.now(),
+                              })
+                            }
+                            className="w-full rounded-md border border-border px-2.5 py-2 text-left text-xs transition-colors hover:bg-muted/50"
+                          >
+                            <div className="truncate font-medium text-foreground">{c.title}</div>
+                            <div className="text-[10px] text-muted-foreground">{c.category}</div>
+                          </button>
+                        ))
+                      )}
+                    </div>
+                  </ScrollArea>
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Center Rich Text Editor */}
+            <form onSubmit={handleCreateTemplate} className="min-w-0 space-y-3">
+              <div className="flex flex-wrap gap-2">
                 <Input
                   required
                   value={templateName}
                   onChange={(e) => setTemplateName(e.target.value)}
                   placeholder="Template name (e.g. Mutual NDA 2026)"
+                  className="min-w-52 flex-1"
                 />
                 <Button type="submit">
-                  <Plus className="h-3.5 w-3.5" />
+                  <Plus className="size-3.5" />
                   Save Template
                 </Button>
               </div>
@@ -231,127 +247,145 @@ export default function TemplatesPage() {
             </form>
 
             {/* Right Live Preview & Generate */}
-            <aside className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-3">
-              <div className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                Live Preview & Generate
-              </div>
-              <select
-                value={selectedTemplateId}
-                onChange={(e) => setSelectedTemplateId(e.target.value)}
-                className="h-9 w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 text-xs"
-              >
-                <option value="">Select saved template...</option>
-                {(templatesQuery.data || []).map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name} (v{t.current_version?.version_number || 1})
-                  </option>
-                ))}
-              </select>
+            <Card className="gap-3 py-4 shadow-[var(--shadow-sm)]">
+              <CardHeader className="px-4 pb-0">
+                <CardTitle className="text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
+                  Live Preview & Generate
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3 px-4">
+                <NativeSelect
+                  className="w-full"
+                  value={selectedTemplateId}
+                  onChange={(e) => setSelectedTemplateId(e.target.value)}
+                >
+                  <NativeSelectOption value="">Select saved template...</NativeSelectOption>
+                  {(templatesQuery.data || []).map((t) => (
+                    <NativeSelectOption key={t.id} value={t.id}>
+                      {t.name} (v{t.current_version?.version_number || 1})
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
 
-              <select
-                value={targetContractId}
-                onChange={(e) => setTargetContractId(e.target.value)}
-                className="h-9 w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 text-xs"
-              >
-                <option value="">Optional: Bind to Contract...</option>
-                {(contractsQuery.data?.items || []).map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.contract_number} — {c.title}
-                  </option>
-                ))}
-              </select>
+                <NativeSelect
+                  className="w-full"
+                  value={targetContractId}
+                  onChange={(e) => setTargetContractId(e.target.value)}
+                >
+                  <NativeSelectOption value="">
+                    Optional: Bind to Contract...
+                  </NativeSelectOption>
+                  {(contractsQuery.data?.items || []).map((c) => (
+                    <NativeSelectOption key={c.id} value={c.id}>
+                      {c.contract_number} — {c.title}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
 
-              <textarea
-                rows={3}
-                value={previewVars}
-                onChange={(e) => setPreviewVars(e.target.value)}
-                placeholder='{"governing_law": "Delaware"}'
-                className="w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2 font-mono-meta text-xs"
-              />
-
-              <div className="flex flex-wrap gap-2">
-                <Button type="button" size="sm" variant="secondary" onClick={handlePreview}>
-                  <Eye className="h-3.5 w-3.5" />
-                  Preview
-                </Button>
-                <Button type="button" size="sm" onClick={() => handleGenerate("pdf")}>
-                  <FileOutput className="h-3.5 w-3.5" />
-                  PDF
-                </Button>
-                <Button type="button" size="sm" variant="outline" onClick={() => handleGenerate("docx")}>
-                  DOCX
-                </Button>
-              </div>
-
-              {previewHtml ? (
-                <div
-                  className="max-h-60 overflow-auto rounded border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] p-3 text-xs space-y-2"
-                  dangerouslySetInnerHTML={{ __html: previewHtml }}
+                <Textarea
+                  rows={3}
+                  value={previewVars}
+                  onChange={(e) => setPreviewVars(e.target.value)}
+                  placeholder='{"governing_law": "Delaware"}'
+                  className="font-mono-meta text-xs"
                 />
-              ) : null}
-            </aside>
+
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" size="sm" variant="secondary" onClick={handlePreview}>
+                    <Eye className="size-3.5" />
+                    Preview
+                  </Button>
+                  <Button type="button" size="sm" onClick={() => handleGenerate("pdf")}>
+                    <FileOutput className="size-3.5" />
+                    PDF
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => handleGenerate("docx")}
+                  >
+                    DOCX
+                  </Button>
+                </div>
+
+                {previewHtml ? (
+                  <div
+                    className="max-h-60 space-y-2 overflow-auto rounded-md border border-border bg-muted/40 p-3 text-xs"
+                    dangerouslySetInnerHTML={{ __html: previewHtml }}
+                  />
+                ) : null}
+              </CardContent>
+            </Card>
           </div>
         </TabsContent>
 
         <TabsContent value="clauses" className="mt-4 space-y-5">
-          <form
-            onSubmit={handleCreateClause}
-            className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-3"
-          >
-            <div className="flex items-center gap-2 text-sm font-semibold">
-              <BookOpen className="h-4 w-4 text-[var(--accent-primary)]" />
-              New Standard Clause
-            </div>
-            <div className="grid gap-2 sm:grid-cols-2">
-              <Input
-                required
-                value={clauseTitle}
-                onChange={(e) => setClauseTitle(e.target.value)}
-                placeholder="Clause title (e.g. Mutual Confidentiality)"
-              />
-              <select
-                value={clauseCategory}
-                onChange={(e) => setClauseCategory(e.target.value)}
-                className="h-9 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 text-sm"
-              >
-                <option value="confidentiality">Confidentiality</option>
-                <option value="liability">Liability Cap</option>
-                <option value="indemnity">Indemnification</option>
-                <option value="termination">Termination</option>
-                <option value="governing_law">Governing Law</option>
-                <option value="general">General</option>
-              </select>
-            </div>
-            <textarea
-              rows={3}
-              required
-              value={clauseText}
-              onChange={(e) => setClauseText(e.target.value)}
-              placeholder="Clause text with optional {{variables}}..."
-              className="w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-2.5 text-sm"
-            />
-            <Button type="submit" size="sm">
-              Add Clause
-            </Button>
-          </form>
-
-          <div className="grid gap-3 md:grid-cols-2">
-            {(clausesQuery.data || []).map((c) => (
-              <div
-                key={c.id}
-                className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 space-y-2"
-              >
-                <div className="flex items-center justify-between">
-                  <span className="font-medium text-sm">{c.title}</span>
-                  <div className="flex gap-1.5">
-                    <Badge tone="neutral">{c.category}</Badge>
-                    <Badge tone="info">v{c.current_version?.version_number || 1}</Badge>
-                  </div>
+          <Card className="gap-3 py-5 shadow-[var(--shadow-sm)]">
+            <CardHeader className="px-5 pb-0">
+              <CardTitle className="flex items-center gap-2 text-sm font-semibold">
+                <BookMarked className="size-4 text-primary" strokeWidth={1.75} />
+                New Standard Clause
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="px-5">
+              <form onSubmit={handleCreateClause} className="space-y-3">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Input
+                    required
+                    value={clauseTitle}
+                    onChange={(e) => setClauseTitle(e.target.value)}
+                    placeholder="Clause title (e.g. Mutual Confidentiality)"
+                  />
+                  <NativeSelect
+                    className="w-full"
+                    value={clauseCategory}
+                    onChange={(e) => setClauseCategory(e.target.value)}
+                  >
+                    <NativeSelectOption value="confidentiality">
+                      Confidentiality
+                    </NativeSelectOption>
+                    <NativeSelectOption value="liability">Liability Cap</NativeSelectOption>
+                    <NativeSelectOption value="indemnity">Indemnification</NativeSelectOption>
+                    <NativeSelectOption value="termination">Termination</NativeSelectOption>
+                    <NativeSelectOption value="governing_law">Governing Law</NativeSelectOption>
+                    <NativeSelectOption value="general">General</NativeSelectOption>
+                  </NativeSelect>
                 </div>
-                <p className="text-xs text-[var(--text-secondary)]">
-                  {c.current_version?.content_text}
-                </p>
-              </div>
+                <Textarea
+                  rows={3}
+                  required
+                  value={clauseText}
+                  onChange={(e) => setClauseText(e.target.value)}
+                  placeholder="Clause text with optional {{variables}}..."
+                />
+                <Button type="submit" size="sm">
+                  Add Clause
+                </Button>
+              </form>
+            </CardContent>
+          </Card>
+
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {(clausesQuery.data || []).map((c) => (
+              <Card key={c.id} className="gap-2 py-4 shadow-[var(--shadow-sm)]">
+                <CardHeader className="flex flex-row items-center justify-between gap-2 px-4 pb-0">
+                  <CardTitle className="text-sm font-medium text-foreground">
+                    {c.title}
+                  </CardTitle>
+                  <div className="flex shrink-0 gap-1.5">
+                    <StatusBadge tone="neutral">{c.category}</StatusBadge>
+                    <StatusBadge tone="accent">
+                      v{c.current_version?.version_number || 1}
+                    </StatusBadge>
+                  </div>
+                </CardHeader>
+                <CardContent className="px-4">
+                  <p className="text-xs leading-relaxed text-muted-foreground">
+                    {c.current_version?.content_text}
+                  </p>
+                </CardContent>
+              </Card>
             ))}
           </div>
         </TabsContent>

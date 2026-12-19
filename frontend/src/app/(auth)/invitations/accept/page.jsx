@@ -3,9 +3,12 @@
 import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Building2, CheckCircle2 } from "lucide-react";
-import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Input";
+import { AlertCircle, Building2, CheckCircle2 } from "lucide-react";
+import { AuthSplitLayout } from "@/components/auth/AuthSplitLayout";
+import { FormField } from "@/components/form-field";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { useAuth } from "@/context/AuthContext";
 import { apiRequest } from "@/services/apiClient";
 
@@ -39,66 +42,63 @@ function AcceptInvitationInner() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[var(--bg-canvas)] px-4">
-      <div className="w-full max-w-md rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 space-y-4">
-        <div className="flex h-9 w-9 items-center justify-center rounded-md bg-[var(--bg-surface-elevated)] text-[var(--accent-primary)]">
+    <AuthSplitLayout>
+      <div className="space-y-4">
+        <div className="flex size-10 items-center justify-center rounded-lg border border-border bg-muted/60 text-foreground">
           {acceptedOrg ? (
-            <CheckCircle2 className="h-5 w-5 text-[var(--status-success)]" />
+            <CheckCircle2 className="size-5 text-success" />
           ) : (
-            <Building2 className="h-4 w-4" />
+            <Building2 className="size-4" />
           )}
         </div>
-        <h1 className="text-lg font-semibold text-[var(--text-primary)]">
-          {acceptedOrg ? `Joined ${acceptedOrg.name}` : "Accept Workspace Invitation"}
+        <h1 className="text-2xl font-semibold tracking-[-0.025em] text-foreground">
+          {acceptedOrg ? `Joined ${acceptedOrg.name}` : "Accept workspace invitation"}
         </h1>
 
         {error ? (
-          <div className="rounded-md border border-[var(--status-danger)] bg-[var(--status-danger-bg)] px-3 py-2 text-xs text-[var(--status-danger)]">
-            {error}
-          </div>
+          <Alert variant="destructive">
+            <AlertCircle className="size-4" />
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
         ) : null}
 
         {acceptedOrg ? (
-          <Button className="w-full" onClick={() => router.push("/dashboard")}>
+          <Button size="lg" className="w-full" onClick={() => router.push("/dashboard")}>
             Open Workspace Dashboard
           </Button>
         ) : !isAuthenticated ? (
-          <div className="space-y-3 text-xs text-[var(--text-secondary)]">
+          <div className="space-y-4 text-sm text-muted-foreground">
             <p>
-              Sign in or create an account with the invited email address, then
-              accept this invitation.
+              Sign in or create an account with the invited email address, then accept this invitation.
             </p>
-            <div className="flex gap-2">
-              <Link
-                href="/login"
-                className="inline-flex h-9 flex-1 items-center justify-center rounded-md bg-[var(--accent-primary)] text-sm font-medium text-[var(--accent-foreground)]"
-              >
-                Sign In
-              </Link>
-              <Link
-                href="/register"
-                className="inline-flex h-9 flex-1 items-center justify-center rounded-md border border-[var(--border-strong)] text-sm font-medium"
-              >
-                Register
-              </Link>
+            <div className="flex gap-2.5">
+              <Button asChild size="lg" className="flex-1">
+                <Link href="/login">Sign In</Link>
+              </Button>
+              <Button asChild variant="outline" size="lg" className="flex-1">
+                <Link href="/register">Register</Link>
+              </Button>
             </div>
           </div>
         ) : (
-          <form onSubmit={handleAccept} className="space-y-3">
-            <Input
-              required
-              value={token}
-              onChange={(e) => setToken(e.target.value)}
-              placeholder="Invitation token"
-              className="font-mono-meta text-xs"
-            />
-            <Button type="submit" className="w-full" loading={loading}>
+          <form onSubmit={handleAccept} className="space-y-4">
+            <FormField label="Invitation token" htmlFor="invite-token">
+              <Input
+                id="invite-token"
+                required
+                value={token}
+                onChange={(e) => setToken(e.target.value)}
+                placeholder="Paste invitation token"
+                className="h-9 font-mono-meta text-xs"
+              />
+            </FormField>
+            <Button type="submit" size="lg" className="w-full" loading={loading}>
               Accept Invitation
             </Button>
           </form>
         )}
       </div>
-    </div>
+    </AuthSplitLayout>
   );
 }
 

@@ -1,4 +1,4 @@
-# PactForge CLM — Next-Generation Contract Lifecycle Management SaaS
+# Clausen — Enterprise Contract Lifecycle Management
 
 An AI-powered, multi-tenant, provider-independent Contract Lifecycle Management platform built as a FastAPI modular monolith + Next.js App Router frontend, engineered for maximum workflow flexibility and zero-cost initial deployment.
 

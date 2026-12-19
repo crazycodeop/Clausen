@@ -2,8 +2,10 @@
 
 import { useRef, useState } from "react";
 import { UploadCloud } from "lucide-react";
-import { Button } from "@/components/ui/Button";
-import { useToast } from "@/components/ui/Toast";
+import { useToast } from "@/components/toast-provider";
+import { Button } from "@/components/ui/button";
+import { Progress } from "@/components/ui/progress";
+import { cn } from "@/lib/utils";
 import { apiRequest } from "@/services/apiClient";
 
 async function sha256Hex(file) {
@@ -31,7 +33,7 @@ function uploadWithProgress(url, file, mimeType, onProgress) {
         reject(new Error(`Storage upload failed (${xhr.status})`));
       }
     };
-    xhr.onerror = () => reject(new Error("Network error uploading to object storage."));
+    xhr.onerror = () => reject(new Error("Network error uploading to storage."));
     xhr.send(file);
   });
 }
@@ -106,11 +108,12 @@ export function FileDropzone({ contractId = null, existingDocumentId = null, onU
         setDragging(false);
         processFile(e.dataTransfer.files?.[0]);
       }}
-      className={`rounded-lg border border-dashed p-5 text-center transition-colors ${
+      className={cn(
+        "rounded-[8px] border border-dashed p-6 text-center transition-colors",
         dragging
-          ? "border-[var(--accent-primary)] bg-[var(--bg-surface-elevated)]"
-          : "border-[var(--border-strong)] bg-[var(--bg-surface)]"
-      }`}
+          ? "border-primary bg-brand-accent-muted/60"
+          : "border-input bg-card hover:border-primary/50 hover:bg-brand-accent-muted/20"
+      )}
     >
       <input
         ref={inputRef}
@@ -119,26 +122,25 @@ export function FileDropzone({ contractId = null, existingDocumentId = null, onU
         accept=".pdf,.docx,.txt,.md,.csv,.png,.jpg,.jpeg"
         onChange={(e) => processFile(e.target.files?.[0])}
       />
-      <UploadCloud className="mx-auto h-6 w-6 text-[var(--accent-primary)]" />
-      <p className="mt-2 text-xs font-medium text-[var(--text-primary)]">
-        {existingDocumentId ? "Upload a new immutable version" : "Drop a PDF, DOCX, or TXT file here"}
+      <div className="mx-auto flex size-11 items-center justify-center rounded-[8px] border border-border bg-secondary/80">
+        <UploadCloud className="size-6 text-muted-foreground" strokeWidth={1.6} />
+      </div>
+      <p className="mt-3 text-xs font-medium text-foreground">
+        {existingDocumentId ? "Upload a new version" : "Drop a PDF, DOCX, or TXT file here"}
       </p>
-      <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
-        Direct SHA-256 verified upload to object storage with automatic text extraction
+      <p className="mt-1 text-[11px] text-muted-foreground">
+        Encrypted upload with integrity verification and automatic text indexing
       </p>
       {progress > 0 ? (
-        <div className="mx-auto mt-3 h-1.5 w-48 overflow-hidden rounded-full bg-[var(--bg-surface-elevated)]">
-          <div
-            className="h-full bg-[var(--accent-primary)] transition-all"
-            style={{ width: `${progress}%` }}
-          />
+        <div className="mx-auto mt-3 w-52">
+          <Progress value={progress} className="h-1.5" />
         </div>
       ) : null}
       <Button
         type="button"
-        variant="secondary"
+        variant="outline"
         size="sm"
-        className="mt-3"
+        className="mt-3.5"
         loading={uploading}
         onClick={() => inputRef.current?.click()}
       >

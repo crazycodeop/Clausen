@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import LoginPage from "@/app/(auth)/login/page";
 import RegisterPage from "@/app/(auth)/register/page";
-import { ToastProvider } from "@/components/ui/Toast";
+import { ToastProvider } from "@/components/toast-provider";
 import { AuthProvider } from "@/context/AuthContext";
 import { setAccessToken } from "@/services/apiClient";
 

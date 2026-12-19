@@ -3,12 +3,15 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, GitBranch, Plus, Save } from "lucide-react";
+import { PageHeader } from "@/components/page-header";
+import { StatusBadge, StatusPill } from "@/components/status-badge";
+import { useToast } from "@/components/toast-provider";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { WorkflowCanvas } from "@/components/workflows/WorkflowCanvas";
-import { Badge, StatusPill } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Input";
-import { useToast } from "@/components/ui/Toast";
 import { useAuth } from "@/context/AuthContext";
+import { cn } from "@/lib/utils";
 import { apiRequest } from "@/services/apiClient";
 
 export default function WorkflowsPage() {
@@ -49,6 +52,7 @@ export default function WorkflowsPage() {
         source: e.source_key,
         target: e.target_key,
         label: e.condition_branch,
+        type: "smoothstep",
         data: { condition_branch: e.condition_branch },
       })),
     [activeWf]
@@ -115,84 +119,93 @@ export default function WorkflowsPage() {
   }
 
   return (
-    <div className="mx-auto max-w-7xl space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
-            Workflow Engine
-          </h1>
-          <p className="mt-1 text-sm text-[var(--text-secondary)]">
-            Visual automation & approval builder with immutable versioning and safe condition routing.
-          </p>
-        </div>
+    <div className="w-full space-y-6">
+      <PageHeader
+        eyebrow="Automation Studio"
+        title="Workflow Engine"
+        description="Visual automation and approval builder with versioned releases and conditional routing."
+        actions={
+          <form onSubmit={handleCreate} className="flex items-center gap-2">
+            <Input
+              required
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              placeholder="New workflow name..."
+              className="h-8 w-56 text-xs"
+            />
+            <Button type="submit" size="sm">
+              <Plus className="size-3.5" />
+              New Workflow
+            </Button>
+          </form>
+        }
+      />
 
-        <form onSubmit={handleCreate} className="flex gap-2">
-          <Input
-            required
-            value={newName}
-            onChange={(e) => setNewName(e.target.value)}
-            placeholder="New workflow name..."
-            className="w-56"
-          />
-          <Button type="submit" size="sm">
-            <Plus className="h-3.5 w-3.5" />
-            New Workflow
-          </Button>
-        </form>
-      </div>
+      <div className="grid gap-5 lg:grid-cols-[260px_minmax(0,1fr)]">
+        <Card className="gap-2 py-3.5 shadow-[var(--shadow-sm)]">
+          <CardHeader className="px-3.5 pb-1">
+            <CardTitle className="text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
+              Workflows
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-1.5 px-3">
+            {(workflowsQuery.data || []).length === 0 ? (
+              <p className="px-1 py-4 text-xs text-muted-foreground">
+                No workflows configured yet.
+              </p>
+            ) : (
+              (workflowsQuery.data || []).map((w) => (
+                <button
+                  key={w.id}
+                  type="button"
+                  onClick={() => setSelectedId(w.id)}
+                  className={cn(
+                    "w-full rounded-[6px] border px-3 py-2.5 text-left text-xs transition-colors",
+                    activeWf?.id === w.id
+                      ? "border-brand-border bg-brand-accent-muted text-brand-accent-foreground"
+                      : "border-border hover:bg-secondary/70"
+                  )}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate font-medium text-foreground">{w.name}</span>
+                    <StatusPill
+                      status={w.is_active ? "Published" : "Draft"}
+                      tone={w.is_active ? "success" : "neutral"}
+                    />
+                  </div>
+                  <div className="mt-1 font-mono-meta text-[10px] text-muted-foreground">
+                    v{w.latest_version?.version_number || 1} · {w.trigger_type}
+                  </div>
+                </button>
+              ))
+            )}
+          </CardContent>
+        </Card>
 
-      <div className="grid gap-5 lg:grid-cols-[260px_1fr]">
-        <aside className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 space-y-2">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-            Workflows
-          </div>
-          {(workflowsQuery.data || []).map((w) => (
-            <button
-              key={w.id}
-              type="button"
-              onClick={() => setSelectedId(w.id)}
-              className={`w-full rounded-md border px-3 py-2 text-left text-xs cursor-pointer ${
-                activeWf?.id === w.id
-                  ? "border-[var(--accent-primary)] bg-[var(--bg-surface-elevated)]"
-                  : "border-[var(--border-subtle)] hover:bg-[var(--bg-surface-hover)]"
-              }`}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-medium truncate">{w.name}</span>
-                <StatusPill
-                  status={w.is_active ? "Published" : "Draft"}
-                  tone={w.is_active ? "success" : "neutral"}
-                />
-              </div>
-              <div className="mt-1 font-mono-meta text-[10px] text-[var(--text-muted)]">
-                v{w.latest_version?.version_number || 1} • {w.trigger_type}
-              </div>
-            </button>
-          ))}
-        </aside>
-
-        <div className="space-y-4">
+        <div className="min-w-0 space-y-4">
           {activeWf ? (
             <>
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3">
-                <div className="flex items-center gap-2">
-                  <GitBranch className="h-4 w-4 text-[var(--accent-primary)]" />
-                  <span className="font-semibold text-sm">{activeWf.name}</span>
-                  <Badge tone="neutral">
-                    v{activeWf.latest_version?.version_number || 1}
-                  </Badge>
-                </div>
-                <div className="flex gap-2">
-                  <Button size="sm" variant="secondary" onClick={handleSaveGraph}>
-                    <Save className="h-3.5 w-3.5" />
-                    Save Draft
-                  </Button>
-                  <Button size="sm" onClick={handlePublish}>
-                    <CheckCircle2 className="h-3.5 w-3.5" />
-                    Publish Version
-                  </Button>
-                </div>
-              </div>
+              <Card className="py-3 shadow-[var(--shadow-sm)]">
+                <CardContent className="flex flex-wrap items-center justify-between gap-3 px-4">
+                  <div className="flex items-center gap-2">
+                    <GitBranch className="size-4 text-muted-foreground" />
+                    <span className="text-sm font-semibold">{activeWf.name}</span>
+                    <StatusBadge tone="neutral">
+                      v{activeWf.latest_version?.version_number || 1}
+                    </StatusBadge>
+                  </div>
+                  <div className="flex gap-2">
+                    <Button size="sm" variant="outline" onClick={handleSaveGraph}>
+                      <Save className="size-3.5" />
+                      Save Draft
+                    </Button>
+                    <Button size="sm" onClick={handlePublish}>
+                      <CheckCircle2 className="size-3.5" />
+                      Publish Version
+                    </Button>
+                  </div>
+                </CardContent>
+              </Card>
 
               <WorkflowCanvas
                 initialNodes={initialNodes}
@@ -202,20 +215,40 @@ export default function WorkflowsPage() {
               />
 
               {selectedNode ? (
-                <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 text-xs">
-                  <div className="font-semibold">
-                    Node Inspector: {selectedNode.data?.raw?.label || selectedNode.id}
-                  </div>
-                  <pre className="mt-2 overflow-auto font-mono-meta text-[11px] text-[var(--text-secondary)]">
-                    {JSON.stringify(selectedNode.data?.raw?.config || {}, null, 2)}
-                  </pre>
-                </div>
+                <Card className="gap-2 py-4 shadow-[var(--shadow-sm)]">
+                  <CardHeader className="px-4 pb-0">
+                    <CardTitle className="text-xs font-semibold text-foreground">
+                      Node Inspector: {selectedNode.data?.raw?.label || selectedNode.id}
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="grid gap-2 px-4 sm:grid-cols-3">
+                    {Object.entries(selectedNode.data?.raw?.config || {}).length === 0 ? (
+                      <span className="text-xs text-muted-foreground">
+                        No custom properties set.
+                      </span>
+                    ) : (
+                      Object.entries(selectedNode.data?.raw?.config || {}).map(([k, v]) => (
+                        <div
+                          key={k}
+                          className="rounded-md border border-border bg-muted/40 px-2.5 py-1.5"
+                        >
+                          <div className="text-[10px] uppercase text-muted-foreground">
+                            {k}
+                          </div>
+                          <div className="font-mono-meta text-xs text-foreground">
+                            {String(v)}
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </CardContent>
+                </Card>
               ) : null}
             </>
           ) : (
-            <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-8 text-center text-sm text-[var(--text-secondary)]">
+            <Card className="p-12 text-center text-sm text-muted-foreground">
               Create your first workflow to open the visual builder.
-            </div>
+            </Card>
           )}
         </div>
       </div>

@@ -4,6 +4,8 @@ import { useEffect } from "react";
 import { EditorContent, useEditor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { Bold, Heading2, Italic, List } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Separator } from "@/components/ui/separator";
 
 export default function RichTextEditorClient({
   contentHtml = "<p></p>",
@@ -14,12 +16,6 @@ export default function RichTextEditorClient({
     extensions: [StarterKit],
     content: contentHtml,
     immediatelyRender: false,
-    editorProps: {
-      attributes: {
-        class:
-          "prose prose-sm max-w-none min-h-56 p-4 focus:outline-none text-[var(--text-primary)]",
-      },
-    },
     onUpdate: ({ editor: ed }) => {
       if (onChange) {
         onChange({
@@ -40,40 +36,49 @@ export default function RichTextEditorClient({
   if (!editor) return null;
 
   return (
-    <div className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden">
-      <div className="flex items-center gap-1 border-b border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] px-2 py-1.5">
-        <button
+    <div className="tiptap-editor overflow-hidden rounded-lg border border-input bg-card shadow-[var(--shadow-sm)]">
+      <div className="flex items-center gap-1 border-b border-border bg-muted/45 px-2 py-1.5">
+        <Button
           type="button"
+          variant={editor.isActive("bold") ? "secondary" : "ghost"}
+          size="icon-xs"
           onClick={() => editor.chain().focus().toggleBold().run()}
-          className="rounded p-1.5 text-xs hover:bg-[var(--bg-surface-hover)] cursor-pointer"
           title="Bold"
+          aria-label="Bold"
         >
-          <Bold className="h-3.5 w-3.5" />
-        </button>
-        <button
+          <Bold className="size-3.5" />
+        </Button>
+        <Button
           type="button"
+          variant={editor.isActive("italic") ? "secondary" : "ghost"}
+          size="icon-xs"
           onClick={() => editor.chain().focus().toggleItalic().run()}
-          className="rounded p-1.5 text-xs hover:bg-[var(--bg-surface-hover)] cursor-pointer"
           title="Italic"
+          aria-label="Italic"
         >
-          <Italic className="h-3.5 w-3.5" />
-        </button>
-        <button
+          <Italic className="size-3.5" />
+        </Button>
+        <Separator orientation="vertical" className="mx-1 h-4" />
+        <Button
           type="button"
+          variant={editor.isActive("heading", { level: 2 }) ? "secondary" : "ghost"}
+          size="icon-xs"
           onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
-          className="rounded p-1.5 text-xs hover:bg-[var(--bg-surface-hover)] cursor-pointer"
           title="Heading"
+          aria-label="Heading"
         >
-          <Heading2 className="h-3.5 w-3.5" />
-        </button>
-        <button
+          <Heading2 className="size-3.5" />
+        </Button>
+        <Button
           type="button"
+          variant={editor.isActive("bulletList") ? "secondary" : "ghost"}
+          size="icon-xs"
           onClick={() => editor.chain().focus().toggleBulletList().run()}
-          className="rounded p-1.5 text-xs hover:bg-[var(--bg-surface-hover)] cursor-pointer"
           title="Bullet List"
+          aria-label="Bullet List"
         >
-          <List className="h-3.5 w-3.5" />
-        </button>
+          <List className="size-3.5" />
+        </Button>
       </div>
       <EditorContent editor={editor} />
     </div>

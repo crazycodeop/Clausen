@@ -2,11 +2,13 @@
 
 import { useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { CommandPalette } from "@/components/ui/CommandPalette";
-import { ToastProvider } from "@/components/ui/Toast";
-import { TooltipProvider } from "@/components/ui/Tooltip";
+import { MotionConfig } from "framer-motion";
+import { CommandPalette } from "@/components/command-palette";
+import { ToastProvider } from "@/components/toast-provider";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider } from "@/context/AuthContext";
 import { CommandPaletteProvider } from "@/context/CommandPaletteContext";
+import { PreferencesProvider } from "@/context/PreferencesContext";
 import { ThemeProvider } from "@/context/ThemeContext";
 
 export function Providers({ children }) {
@@ -25,18 +27,22 @@ export function Providers({ children }) {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <ThemeProvider defaultTheme="light">
-        <AuthProvider>
-          <TooltipProvider delayDuration={250}>
-            <ToastProvider>
-              <CommandPaletteProvider>
-                {children}
-                <CommandPalette />
-              </CommandPaletteProvider>
-            </ToastProvider>
-          </TooltipProvider>
-        </AuthProvider>
-      </ThemeProvider>
+      <MotionConfig reducedMotion="user">
+        <ThemeProvider defaultTheme="light">
+          <PreferencesProvider>
+            <AuthProvider>
+              <TooltipProvider delayDuration={200}>
+                <ToastProvider>
+                  <CommandPaletteProvider>
+                    {children}
+                    <CommandPalette />
+                  </CommandPaletteProvider>
+                </ToastProvider>
+              </TooltipProvider>
+            </AuthProvider>
+          </PreferencesProvider>
+        </ThemeProvider>
+      </MotionConfig>
     </QueryClientProvider>
   );
 }

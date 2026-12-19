@@ -235,7 +235,7 @@ def generate_totp_secret() -> str:
     return pyotp.random_base32(length=32)
 
 
-def build_totp_uri(secret: str, email: str, issuer: str = "PactForge CLM") -> str:
+def build_totp_uri(secret: str, email: str, issuer: str = "Clausen") -> str:
     """Build standard otpauth:// provisioning URI."""
     return pyotp.TOTP(secret).provisioning_uri(name=email, issuer_name=issuer)
 

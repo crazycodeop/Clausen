@@ -1,27 +1,46 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
+import { zodResolver } from "@hookform/resolvers/zod";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, Search } from "lucide-react";
-import { Badge, StatusPill } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
-import { DataTable } from "@/components/ui/DataTable";
+import { Archive, ExternalLink, Plus, Search } from "lucide-react";
+import { useForm } from "react-hook-form";
+import { z } from "zod";
+import { DataTable } from "@/components/data-table";
+import { FormField } from "@/components/form-field";
+import { PageHeader } from "@/components/page-header";
+import { StatusBadge, StatusPill } from "@/components/status-badge";
+import { useToast } from "@/components/toast-provider";
+import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
-} from "@/components/ui/Dialog";
-import { Input } from "@/components/ui/Input";
-import { useToast } from "@/components/ui/Toast";
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { useAuth } from "@/context/AuthContext";
 import { apiRequest } from "@/services/apiClient";
 
-export default function ContractsPage() {
+const createContractSchema = z.object({
+  title: z.string().trim().min(2, "Enter a contract title."),
+  category_id: z.string().optional(),
+  counterparty_id: z.string().optional(),
+  contract_value: z.string().optional(),
+  currency: z.string().trim().min(3).max(3).default("USD"),
+  effective_date: z.string().optional(),
+  expiry_date: z.string().optional(),
+  tags: z.string().optional(),
+});
+
+function ContractsPageInner() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const queryClient = useQueryClient();
   const { notify } = useToast();
   const { isAuthenticated, activeOrganizationId } = useAuth();
@@ -29,16 +48,29 @@ export default function ContractsPage() {
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [selectedIndex, setSelectedIndex] = useState(0);
-  const [createOpen, setCreateOpen] = useState(false);
-  const [form, setForm] = useState({
-    title: "",
-    category_id: "",
-    counterparty_id: "",
-    contract_value: "",
-    currency: "USD",
-    effective_date: "",
-    expiry_date: "",
-    tags: "",
+  const newParam = searchParams.get("new");
+  const [prevNewParam, setPrevNewParam] = useState(newParam);
+  const [createOpen, setCreateOpen] = useState(() => newParam === "1");
+
+  if (newParam !== prevNewParam) {
+    setPrevNewParam(newParam);
+    if (newParam === "1") {
+      setCreateOpen(true);
+    }
+  }
+
+  const form = useForm({
+    resolver: zodResolver(createContractSchema),
+    defaultValues: {
+      title: "",
+      category_id: "",
+      counterparty_id: "",
+      contract_value: "",
+      currency: "USD",
+      effective_date: "",
+      expiry_date: "",
+      tags: "",
+    },
   });
 
   const statusesQuery = useQuery({
@@ -70,10 +102,7 @@ export default function ContractsPage() {
     enabled: isAuthenticated && Boolean(activeOrganizationId),
   });
 
-  const rows = useMemo(
-    () => contractsQuery.data?.items || [],
-    [contractsQuery.data]
-  );
+  const rows = useMemo(() => contractsQuery.data?.items || [], [contractsQuery.data]);
 
   useEffect(() => {
     function onKeyDown(e) {
@@ -91,37 +120,27 @@ export default function ContractsPage() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [rows, selectedIndex, router]);
 
-  async function handleCreate(e) {
-    e.preventDefault();
+  async function onCreateSubmit(values) {
     try {
       const created = await apiRequest("/contracts", {
         method: "POST",
         body: JSON.stringify({
-          title: form.title,
-          category_id: form.category_id || null,
-          contract_value: form.contract_value ? Number(form.contract_value) : null,
-          currency: form.currency,
-          effective_date: form.effective_date || null,
-          expiry_date: form.expiry_date || null,
-          parties: form.counterparty_id
-            ? [{ counterparty_id: form.counterparty_id, party_role: "vendor", is_primary: true }]
+          title: values.title,
+          category_id: values.category_id || null,
+          contract_value: values.contract_value ? Number(values.contract_value) : null,
+          currency: (values.currency || "USD").toUpperCase(),
+          effective_date: values.effective_date || null,
+          expiry_date: values.expiry_date || null,
+          parties: values.counterparty_id
+            ? [{ counterparty_id: values.counterparty_id, party_role: "vendor", is_primary: true }]
             : [],
-          tags: form.tags
-            ? form.tags.split(",").map((t) => t.trim()).filter(Boolean)
+          tags: values.tags
+            ? values.tags.split(",").map((t) => t.trim()).filter(Boolean)
             : [],
         }),
       });
       setCreateOpen(false);
-      setForm({
-        title: "",
-        category_id: "",
-        counterparty_id: "",
-        contract_value: "",
-        currency: "USD",
-        effective_date: "",
-        expiry_date: "",
-        tags: "",
-      });
+      form.reset();
       queryClient.invalidateQueries({ queryKey: ["contracts"] });
       notify({ title: `Created ${created.contract_number}`, tone: "success" });
       router.push(`/contracts/${created.id}`);
@@ -130,58 +149,102 @@ export default function ContractsPage() {
     }
   }
 
+  async function handleBulkArchive(selectedRows, clearSelection) {
+    try {
+      await Promise.all(
+        selectedRows.map((row) =>
+          apiRequest(`/contracts/${row.id}/archive`, {
+            method: "POST",
+            body: JSON.stringify({ reason: "Bulk archived from contracts table" }),
+          })
+        )
+      );
+      clearSelection();
+      queryClient.invalidateQueries({ queryKey: ["contracts"] });
+      notify({
+        title: `Archived ${selectedRows.length} contract${selectedRows.length > 1 ? "s" : ""}`,
+        tone: "success",
+      });
+    } catch (err) {
+      notify({ title: "Bulk archive failed", description: err.message, tone: "danger" });
+    }
+  }
+
+  function handleDialogChange(open) {
+    if (!open && form.formState.isDirty) {
+      const proceed = window.confirm("Discard unsaved contract details?");
+      if (!proceed) return;
+    }
+    setCreateOpen(open);
+    if (!open) form.reset();
+  }
+
   return (
-    <div className="mx-auto max-w-6xl space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
-            Contracts
-          </h1>
-          <p className="mt-1 text-sm text-[var(--text-secondary)]">
-            Flexible lifecycle repository. Use <kbd className="font-mono-meta text-xs">j</kbd>/<kbd className="font-mono-meta text-xs">k</kbd> and <kbd className="font-mono-meta text-xs">Enter</kbd> to navigate.
-          </p>
-        </div>
-
-        <Button onClick={() => setCreateOpen(true)}>
-          <Plus className="h-4 w-4" />
-          New Contract
-        </Button>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="relative flex-1 min-w-60">
-          <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-[var(--text-muted)]" />
-          <Input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search contract number, title, description..."
-            className="pl-9"
-          />
-        </div>
-        <select
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-          className="h-9 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 text-sm"
-        >
-          <option value="">All statuses</option>
-          {(statusesQuery.data || []).map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.name}
-            </option>
-          ))}
-        </select>
-      </div>
+    <div className="w-full space-y-5">
+      <PageHeader
+        eyebrow="Agreement Repository"
+        title="Contracts"
+        description="Search, filter, sort, and manage agreements across every stage of your organization's lifecycle."
+        actions={
+          <Button size="sm" onClick={() => setCreateOpen(true)}>
+            <Plus className="size-3.5" />
+            New Contract
+          </Button>
+        }
+      />
 
       <DataTable
+        columnToggle
+        paginated
+        pageSize={15}
+        selectable
+        bulkActions={(selectedRows, clearSelection) => (
+          <Button
+            size="xs"
+            variant="ghost"
+            onClick={() => handleBulkArchive(selectedRows, clearSelection)}
+          >
+            <Archive className="size-3" />
+            Archive
+          </Button>
+        )}
+        toolbarLeft={
+          <div className="flex flex-1 flex-wrap items-center gap-2">
+            <div className="relative min-w-60 max-w-md flex-1">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search contract number, title, description..."
+                className="h-8 pl-8 text-xs"
+              />
+            </div>
+            <NativeSelect
+              size="sm"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              aria-label="Filter by status"
+              className="w-44"
+            >
+              <NativeSelectOption value="">All statuses</NativeSelectOption>
+              {(statusesQuery.data || []).map((s) => (
+                <NativeSelectOption key={s.id} value={s.id}>
+                  {s.name}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+          </div>
+        }
         columns={[
           {
             key: "contract_number",
             header: "Contract #",
-            cellClassName: "font-mono-meta text-xs",
+            sortable: true,
+            cellClassName: "font-mono-meta text-xs whitespace-nowrap",
             render: (row) => (
               <Link
                 href={`/contracts/${row.id}`}
-                className="font-medium text-[var(--accent-primary)] hover:underline"
+                className="font-medium text-primary hover:underline"
               >
                 {row.contract_number}
               </Link>
@@ -190,6 +253,7 @@ export default function ContractsPage() {
           {
             key: "title",
             header: "Title",
+            sortable: true,
             render: (row) => (
               <Link href={`/contracts/${row.id}`} className="font-medium hover:underline">
                 {row.title}
@@ -199,16 +263,20 @@ export default function ContractsPage() {
           {
             key: "category_name",
             header: "Category",
-            render: (row) => <Badge tone="neutral">{row.category_name}</Badge>,
+            sortable: true,
+            render: (row) => <StatusBadge tone="neutral">{row.category_name}</StatusBadge>,
           },
           {
             key: "parties",
             header: "Counterparty",
+            sortValue: (row) => row.parties?.[0]?.counterparty_name || "",
+            sortable: true,
             render: (row) => row.parties?.[0]?.counterparty_name || "—",
           },
           {
             key: "status_name",
             header: "Status",
+            sortable: true,
             render: (row) => (
               <StatusPill
                 status={row.status_name}
@@ -217,145 +285,178 @@ export default function ContractsPage() {
             ),
           },
           {
+            key: "expiry_date",
+            header: "Expiry",
+            sortable: true,
+            cellClassName: "font-mono-meta text-xs text-muted-foreground whitespace-nowrap",
+            render: (row) => row.expiry_date || "—",
+          },
+          {
             key: "contract_value",
             header: "Value",
-            cellClassName: "font-mono-meta text-xs tabular-nums",
+            sortable: true,
+            align: "right",
+            sortValue: (row) => Number(row.contract_value || 0),
+            cellClassName: "font-mono-meta text-xs tabular-nums whitespace-nowrap",
             render: (row) =>
               row.contract_value
                 ? `${row.currency} ${Number(row.contract_value).toLocaleString()}`
                 : "—",
           },
+          {
+            key: "actions",
+            header: "",
+            hideable: false,
+            align: "right",
+            render: (row) => (
+              <Button asChild variant="ghost" size="xs">
+                <Link href={`/contracts/${row.id}`}>
+                  Open
+                  <ExternalLink className="size-3" />
+                </Link>
+              </Button>
+            ),
+          },
         ]}
         rows={rows}
         loading={contractsQuery.isLoading}
         emptyTitle="No contracts found"
-        emptyDescription="Create your first contract or adjust search filters."
+        emptyDescription="Create your first contract or adjust your search and status filters."
+        emptyAction={
+          <Button size="sm" onClick={() => setCreateOpen(true)}>
+            <Plus className="size-3.5" />
+            New Contract
+          </Button>
+        }
       />
 
-      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-        <DialogContent>
+      <Dialog open={createOpen} onOpenChange={handleDialogChange}>
+        <DialogContent className="max-w-xl">
           <DialogHeader>
             <DialogTitle>New Contract</DialogTitle>
+            <DialogDescription>
+              Establish the core contract record. You can attach documents, counterparties, and approvals immediately after creation.
+            </DialogDescription>
           </DialogHeader>
-          <form onSubmit={handleCreate} className="mt-4 space-y-3">
-            <div>
-              <label className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">
-                Contract Title
-              </label>
+          <form onSubmit={form.handleSubmit(onCreateSubmit)} className="space-y-4">
+            <FormField
+              label="Contract Title"
+              htmlFor="contract-title"
+              required
+              error={form.formState.errors.title?.message}
+            >
               <Input
-                required
-                value={form.title}
-                onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
+                id="contract-title"
                 placeholder="Master Cloud Services Agreement 2026"
+                className="h-9"
+                aria-invalid={Boolean(form.formState.errors.title) || undefined}
+                {...form.register("title")}
               />
-            </div>
+            </FormField>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">
-                  Category
-                </label>
-                <select
-                  value={form.category_id}
-                  onChange={(e) => setForm((f) => ({ ...f, category_id: e.target.value }))}
-                  className="h-9 w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 text-sm"
+            <div className="grid gap-3 sm:grid-cols-2">
+              <FormField label="Category" htmlFor="contract-category">
+                <NativeSelect
+                  id="contract-category"
+                  className="w-full"
+                  {...form.register("category_id")}
                 >
-                  <option value="">Default Category</option>
+                  <NativeSelectOption value="">Default Category</NativeSelectOption>
                   {(categoriesQuery.data || []).map((c) => (
-                    <option key={c.id} value={c.id}>
+                    <NativeSelectOption key={c.id} value={c.id}>
                       {c.name}
-                    </option>
+                    </NativeSelectOption>
                   ))}
-                </select>
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">
-                  Primary Counterparty
-                </label>
-                <select
-                  value={form.counterparty_id}
-                  onChange={(e) => setForm((f) => ({ ...f, counterparty_id: e.target.value }))}
-                  className="h-9 w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 text-sm"
+                </NativeSelect>
+              </FormField>
+              <FormField label="Primary Counterparty" htmlFor="contract-counterparty">
+                <NativeSelect
+                  id="contract-counterparty"
+                  className="w-full"
+                  {...form.register("counterparty_id")}
                 >
-                  <option value="">Optional...</option>
+                  <NativeSelectOption value="">Optional...</NativeSelectOption>
                   {(counterpartiesQuery.data?.items || []).map((cp) => (
-                    <option key={cp.id} value={cp.id}>
+                    <NativeSelectOption key={cp.id} value={cp.id}>
                       {cp.legal_name}
-                    </option>
+                    </NativeSelectOption>
                   ))}
-                </select>
-              </div>
+                </NativeSelect>
+              </FormField>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">
-                  Value
-                </label>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <FormField label="Contract Value" htmlFor="contract-value">
                 <Input
+                  id="contract-value"
                   type="number"
                   step="0.01"
-                  value={form.contract_value}
-                  onChange={(e) => setForm((f) => ({ ...f, contract_value: e.target.value }))}
                   placeholder="50000"
+                  className="h-9"
+                  {...form.register("contract_value")}
                 />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">
-                  Currency
-                </label>
+              </FormField>
+              <FormField label="Currency" htmlFor="contract-currency">
                 <Input
+                  id="contract-currency"
                   maxLength={3}
-                  value={form.currency}
-                  onChange={(e) => setForm((f) => ({ ...f, currency: e.target.value.toUpperCase() }))}
-                  className="font-mono-meta"
+                  className="h-9 font-mono-meta uppercase"
+                  {...form.register("currency")}
                 />
-              </div>
+              </FormField>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">
-                  Effective Date
-                </label>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <FormField label="Effective Date" htmlFor="contract-effective">
                 <Input
+                  id="contract-effective"
                   type="date"
-                  value={form.effective_date}
-                  onChange={(e) => setForm((f) => ({ ...f, effective_date: e.target.value }))}
+                  className="h-9"
+                  {...form.register("effective_date")}
                 />
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">
-                  Expiry Date
-                </label>
+              </FormField>
+              <FormField label="Expiry Date" htmlFor="contract-expiry">
                 <Input
+                  id="contract-expiry"
                   type="date"
-                  value={form.expiry_date}
-                  onChange={(e) => setForm((f) => ({ ...f, expiry_date: e.target.value }))}
+                  className="h-9"
+                  {...form.register("expiry_date")}
                 />
-              </div>
+              </FormField>
             </div>
 
-            <div>
-              <label className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">
-                Tags (comma-separated)
-              </label>
+            <FormField
+              label="Tags"
+              htmlFor="contract-tags"
+              description="Comma-separated keywords for quick filtering."
+            >
               <Input
-                value={form.tags}
-                onChange={(e) => setForm((f) => ({ ...f, tags: e.target.value }))}
-                placeholder="saas, annual, gdpr"
+                id="contract-tags"
+                placeholder="saas, annual, enterprise"
+                className="h-9"
+                {...form.register("tags")}
               />
-            </div>
+            </FormField>
 
             <DialogFooter>
-              <Button type="button" variant="ghost" onClick={() => setCreateOpen(false)}>
+              <Button type="button" variant="ghost" onClick={() => handleDialogChange(false)}>
                 Cancel
               </Button>
-              <Button type="submit">Create Contract</Button>
+              <Button type="submit" loading={form.formState.isSubmitting}>
+                Create Contract
+              </Button>
             </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+export default function ContractsPage() {
+  return (
+    <Suspense fallback={null}>
+      <ContractsPageInner />
+    </Suspense>
   );
 }

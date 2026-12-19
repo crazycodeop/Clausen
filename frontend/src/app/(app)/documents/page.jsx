@@ -11,14 +11,16 @@ import {
   RotateCcw,
   Search,
 } from "lucide-react";
+import { DataTable } from "@/components/data-table";
 import { FileDropzone } from "@/components/documents/FileDropzone";
 import { PdfViewer } from "@/components/documents/PdfViewer";
-import { Badge, StatusPill } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
-import { DataTable } from "@/components/ui/DataTable";
-import { Input } from "@/components/ui/Input";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/Tabs";
-import { useToast } from "@/components/ui/Toast";
+import { PageHeader } from "@/components/page-header";
+import { StatusBadge, StatusPill } from "@/components/status-badge";
+import { useToast } from "@/components/toast-provider";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/context/AuthContext";
 import { apiRequest } from "@/services/apiClient";
 
@@ -45,7 +47,8 @@ export default function DocumentsPage() {
     enabled: isAuthenticated && Boolean(activeOrganizationId),
   });
 
-  const activeDoc = (docsQuery.data?.items || []).find((d) => d.id === selectedDocId) || null;
+  const activeDoc =
+    (docsQuery.data?.items || []).find((d) => d.id === selectedDocId) || null;
 
   const versionsQuery = useQuery({
     queryKey: ["document-versions", activeOrganizationId, selectedDocId],
@@ -96,7 +99,9 @@ export default function DocumentsPage() {
         method: "POST",
       });
       queryClient.invalidateQueries({ queryKey: ["documents"] });
-      queryClient.invalidateQueries({ queryKey: ["document-versions", activeOrganizationId, selectedDocId] });
+      queryClient.invalidateQueries({
+        queryKey: ["document-versions", activeOrganizationId, selectedDocId],
+      });
       notify({ title: "Version restored as new head", tone: "success" });
     } catch (err) {
       notify({ title: "Restore failed", description: err.message, tone: "danger" });
@@ -124,17 +129,12 @@ export default function DocumentsPage() {
   }
 
   return (
-    <div className="mx-auto max-w-7xl space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
-            Document Repository
-          </h1>
-          <p className="mt-1 text-sm text-[var(--text-secondary)]">
-            Immutable object-storage versioning, SHA-256 verification, text/OCR indexing, and redline diffs.
-          </p>
-        </div>
-      </div>
+    <div className="w-full space-y-6">
+      <PageHeader
+        eyebrow="Document Vault"
+        title="Document Repository"
+        description="Versioned document storage, integrity verification, text indexing, and redline comparisons."
+      />
 
       <FileDropzone
         onUploaded={() => {
@@ -142,29 +142,37 @@ export default function DocumentsPage() {
         }}
       />
 
-      <div className="relative max-w-md">
-        <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-[var(--text-muted)]" />
-        <Input
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Full-text search across document titles and content..."
-          className="pl-9"
-        />
-      </div>
-
-      <div className={activeDoc ? "grid gap-5 lg:grid-cols-[1.1fr_1fr]" : ""}>
+      <div
+        className={
+          activeDoc ? "grid items-start gap-6 xl:grid-cols-[1fr_1.15fr]" : "w-full"
+        }
+      >
         <DataTable
+          paginated
+          pageSize={12}
+          toolbarLeft={
+            <div className="relative min-w-60 max-w-md flex-1">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Search document titles and content..."
+                className="h-8 pl-8 text-xs"
+              />
+            </div>
+          }
           columns={[
             {
               key: "title",
               header: "Document",
+              sortable: true,
               render: (row) => (
                 <button
                   type="button"
                   onClick={() => handleSelectDoc(row)}
-                  className="flex items-center gap-2 text-left font-medium text-[var(--text-primary)] hover:text-[var(--accent-primary)] cursor-pointer"
+                  className="flex items-center gap-2 text-left font-medium text-foreground hover:underline"
                 >
-                  <FileText className="h-3.5 w-3.5 text-[var(--text-muted)]" />
+                  <FileText className="size-3.5 text-muted-foreground" />
                   <span>{row.title}</span>
                 </button>
               ),
@@ -172,8 +180,11 @@ export default function DocumentsPage() {
             {
               key: "current_version_number",
               header: "Version",
+              sortable: true,
               cellClassName: "font-mono-meta text-xs",
-              render: (row) => <Badge tone="neutral">v{row.current_version_number}</Badge>,
+              render: (row) => (
+                <StatusBadge tone="neutral">v{row.current_version_number}</StatusBadge>
+              ),
             },
             {
               key: "processing",
@@ -193,197 +204,203 @@ export default function DocumentsPage() {
           rows={docsQuery.data?.items || []}
           loading={docsQuery.isLoading}
           emptyTitle="No documents uploaded yet"
+          emptyDescription="Drag and drop a contract document above to begin indexing and versioning."
         />
 
         {activeDoc ? (
-          <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-4">
-            <div className="flex items-center justify-between">
+          <Card className="gap-4 py-5 shadow-[var(--shadow-sm)]">
+            <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 px-5 pb-0">
               <div>
-                <h2 className="text-base font-semibold">{activeDoc.title}</h2>
-                <div className="font-mono-meta text-[11px] text-[var(--text-muted)]">
-                  v{activeDoc.current_version_number} •{" "}
+                <CardTitle className="text-base font-semibold text-foreground">
+                  {activeDoc.title}
+                </CardTitle>
+                <div className="font-mono-meta text-[11px] text-muted-foreground">
+                  v{activeDoc.current_version_number} ·{" "}
                   {activeDoc.current_version?.sha256_checksum?.slice(0, 16)}...
                 </div>
               </div>
               {downloadUrl ? (
-                <a
-                  href={downloadUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex h-8 items-center gap-1.5 rounded-md border border-[var(--border-strong)] px-3 text-xs font-medium hover:bg-[var(--bg-surface-hover)]"
-                >
-                  <Download className="h-3.5 w-3.5" />
-                  Download
-                </a>
+                <Button asChild variant="outline" size="sm">
+                  <a href={downloadUrl} target="_blank" rel="noreferrer">
+                    <Download className="size-3.5" />
+                    Download
+                  </a>
+                </Button>
               ) : null}
-            </div>
+            </CardHeader>
 
-            <FileDropzone
-              existingDocumentId={activeDoc.id}
-              onUploaded={() => {
-                queryClient.invalidateQueries({ queryKey: ["documents"] });
-                queryClient.invalidateQueries({
-                  queryKey: ["document-versions", activeOrganizationId, activeDoc.id],
-                });
-              }}
-            />
+            <CardContent className="space-y-4 px-5">
+              <FileDropzone
+                existingDocumentId={activeDoc.id}
+                onUploaded={() => {
+                  queryClient.invalidateQueries({ queryKey: ["documents"] });
+                  queryClient.invalidateQueries({
+                    queryKey: ["document-versions", activeOrganizationId, activeDoc.id],
+                  });
+                }}
+              />
 
-            <Tabs defaultValue="preview">
-              <TabsList>
-                <TabsTrigger value="preview">Preview</TabsTrigger>
-                <TabsTrigger value="versions">
-                  <History className="mr-1 h-3.5 w-3.5" />
-                  Versions
-                </TabsTrigger>
-                <TabsTrigger value="compare">
-                  <GitCompare className="mr-1 h-3.5 w-3.5" />
-                  Redline Diff
-                </TabsTrigger>
-                <TabsTrigger value="comments">
-                  <MessageSquare className="mr-1 h-3.5 w-3.5" />
-                  Comments
-                </TabsTrigger>
-              </TabsList>
-
-              <TabsContent value="preview" className="mt-3">
-                <PdfViewer
-                  url={
-                    activeDoc.current_version?.mime_type === "application/pdf"
-                      ? downloadUrl
-                      : null
-                  }
-                  fallbackText={activeDoc.current_version?.extracted_text || ""}
-                />
-              </TabsContent>
-
-              <TabsContent value="versions" className="mt-3 space-y-2">
-                {(versionsQuery.data || []).map((v) => (
-                  <div
-                    key={v.id}
-                    className="flex items-center justify-between rounded border border-[var(--border-subtle)] px-3 py-2 text-xs"
-                  >
-                    <div>
-                      <span className="font-mono-meta font-semibold">v{v.version_number}</span>{" "}
-                      <span className="text-[var(--text-secondary)]">
-                        ({v.source_type}) — {v.original_filename}
-                      </span>
-                    </div>
-                    {v.version_number !== activeDoc.current_version_number ? (
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => handleRestore(v.id)}
-                      >
-                        <RotateCcw className="h-3.5 w-3.5" />
-                        Restore
-                      </Button>
-                    ) : (
-                      <Badge tone="success">Current</Badge>
-                    )}
-                  </div>
-                ))}
-              </TabsContent>
-
-              <TabsContent value="compare" className="mt-3 space-y-3">
-                <div className="flex items-center gap-2 text-xs">
-                  <span>From v</span>
-                  <Input
-                    type="number"
-                    min={1}
-                    value={compareFrom}
-                    onChange={(e) => setCompareFrom(Number(e.target.value))}
-                    className="h-8 w-16 font-mono-meta"
-                  />
-                  <span>to v</span>
-                  <Input
-                    type="number"
-                    min={1}
-                    value={compareTo}
-                    onChange={(e) => setCompareTo(Number(e.target.value))}
-                    className="h-8 w-16 font-mono-meta"
-                  />
-                  <Button size="sm" variant="secondary" onClick={handleCompare}>
-                    Compare
-                  </Button>
+              <Tabs defaultValue="preview">
+                <div className="border-b border-border">
+                  <TabsList variant="line" className="h-9">
+                    <TabsTrigger value="preview">Preview</TabsTrigger>
+                    <TabsTrigger value="versions">
+                      <History className="size-3.5" />
+                      Versions
+                    </TabsTrigger>
+                    <TabsTrigger value="compare">
+                      <GitCompare className="size-3.5" />
+                      Redline Diff
+                    </TabsTrigger>
+                    <TabsTrigger value="comments">
+                      <MessageSquare className="size-3.5" />
+                      Comments
+                    </TabsTrigger>
+                  </TabsList>
                 </div>
-                {diffResult ? (
-                  <div className="max-h-72 overflow-auto rounded border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] p-3 font-mono-meta text-xs space-y-1">
-                    <div className="text-[11px] text-[var(--text-muted)] mb-2">
-                      +{diffResult.additions} additions / -{diffResult.deletions} deletions
-                    </div>
-                    {diffResult.hunks.map((h, idx) =>
-                      (h.op === "delete" ? h.from_lines : h.to_lines).map((line, lidx) => (
-                        <div
-                          key={`${idx}-${lidx}`}
-                          className={
-                            h.op === "insert"
-                              ? "bg-[var(--status-success-bg)] text-[var(--status-success)] px-1"
-                              : h.op === "delete"
-                                ? "bg-[var(--status-danger-bg)] text-[var(--status-danger)] line-through px-1"
-                                : "text-[var(--text-secondary)] px-1"
-                          }
-                        >
-                          {h.op === "insert" ? "+ " : h.op === "delete" ? "- " : "  "}
-                          {line}
-                        </div>
-                      ))
-                    )}
-                  </div>
-                ) : null}
-              </TabsContent>
 
-              <TabsContent value="comments" className="mt-3 space-y-3">
-                <form onSubmit={handleAddComment} className="flex gap-2">
-                  <Input
-                    value={commentBody}
-                    onChange={(e) => setCommentBody(e.target.value)}
-                    placeholder="Add review note on current version..."
+                <TabsContent value="preview" className="mt-4">
+                  <PdfViewer
+                    url={
+                      activeDoc.current_version?.mime_type === "application/pdf"
+                        ? downloadUrl
+                        : null
+                    }
+                    fallbackText={activeDoc.current_version?.extracted_text || ""}
                   />
-                  <Button type="submit" size="sm">
-                    Post
-                  </Button>
-                </form>
-                <div className="space-y-2">
-                  {(commentsQuery.data || []).map((c) => (
+                </TabsContent>
+
+                <TabsContent value="versions" className="mt-4 space-y-2">
+                  {(versionsQuery.data || []).map((v) => (
                     <div
-                      key={c.id}
-                      className="rounded border border-[var(--border-subtle)] p-2.5 text-xs"
+                      key={v.id}
+                      className="flex items-center justify-between rounded-md border border-border px-3 py-2 text-xs"
                     >
-                      <div className="flex items-center justify-between">
-                        <StatusPill
-                          status={c.status}
-                          tone={c.status === "resolved" ? "success" : "info"}
-                        />
-                        {c.status === "open" ? (
-                          <button
-                            type="button"
-                            className="text-[11px] text-[var(--accent-primary)] hover:underline cursor-pointer"
-                            onClick={async () => {
-                              await apiRequest(
-                                `/documents/${activeDoc.id}/versions/${currentVersionId}/comments/${c.id}/resolve`,
-                                { method: "PATCH" }
-                              );
-                              queryClient.invalidateQueries({
-                                queryKey: [
-                                  "document-comments",
-                                  activeOrganizationId,
-                                  activeDoc.id,
-                                  currentVersionId,
-                                ],
-                              });
-                            }}
-                          >
-                            Resolve
-                          </button>
-                        ) : null}
+                      <div>
+                        <span className="font-mono-meta font-semibold">
+                          v{v.version_number}
+                        </span>{" "}
+                        <span className="text-muted-foreground">
+                          ({v.source_type}) — {v.original_filename}
+                        </span>
                       </div>
-                      <p className="mt-1.5 text-[var(--text-primary)]">{c.body}</p>
+                      {v.version_number !== activeDoc.current_version_number ? (
+                        <Button
+                          size="xs"
+                          variant="ghost"
+                          onClick={() => handleRestore(v.id)}
+                        >
+                          <RotateCcw className="size-3" />
+                          Restore
+                        </Button>
+                      ) : (
+                        <StatusBadge tone="success">Current</StatusBadge>
+                      )}
                     </div>
                   ))}
-                </div>
-              </TabsContent>
-            </Tabs>
-          </div>
+                </TabsContent>
+
+                <TabsContent value="compare" className="mt-4 space-y-3">
+                  <div className="flex items-center gap-2 text-xs">
+                    <span>From v</span>
+                    <Input
+                      type="number"
+                      min={1}
+                      value={compareFrom}
+                      onChange={(e) => setCompareFrom(Number(e.target.value))}
+                      className="h-8 w-16 font-mono-meta"
+                    />
+                    <span>to v</span>
+                    <Input
+                      type="number"
+                      min={1}
+                      value={compareTo}
+                      onChange={(e) => setCompareTo(Number(e.target.value))}
+                      className="h-8 w-16 font-mono-meta"
+                    />
+                    <Button size="sm" variant="secondary" onClick={handleCompare}>
+                      Compare
+                    </Button>
+                  </div>
+                  {diffResult ? (
+                    <div className="max-h-72 space-y-1 overflow-auto rounded-md border border-border bg-muted/40 p-3 font-mono-meta text-xs">
+                      <div className="mb-2 text-[11px] text-muted-foreground">
+                        +{diffResult.additions} additions / -{diffResult.deletions} deletions
+                      </div>
+                      {diffResult.hunks.map((h, idx) =>
+                        (h.op === "delete" ? h.from_lines : h.to_lines).map((line, lidx) => (
+                          <div
+                            key={`${idx}-${lidx}`}
+                            className={
+                              h.op === "insert"
+                                ? "rounded-sm bg-success-subtle px-1.5 py-0.5 text-success"
+                                : h.op === "delete"
+                                  ? "rounded-sm bg-destructive/10 px-1.5 py-0.5 text-destructive line-through"
+                                  : "px-1.5 py-0.5 text-muted-foreground"
+                            }
+                          >
+                            {h.op === "insert" ? "+ " : h.op === "delete" ? "- " : "  "}
+                            {line}
+                          </div>
+                        ))
+                      )}
+                    </div>
+                  ) : null}
+                </TabsContent>
+
+                <TabsContent value="comments" className="mt-4 space-y-3">
+                  <form onSubmit={handleAddComment} className="flex gap-2">
+                    <Input
+                      value={commentBody}
+                      onChange={(e) => setCommentBody(e.target.value)}
+                      placeholder="Add review note on current version..."
+                    />
+                    <Button type="submit" size="sm">
+                      Post
+                    </Button>
+                  </form>
+                  <div className="space-y-2">
+                    {(commentsQuery.data || []).map((c) => (
+                      <div
+                        key={c.id}
+                        className="rounded-md border border-border p-3 text-xs"
+                      >
+                        <div className="flex items-center justify-between">
+                          <StatusPill
+                            status={c.status}
+                            tone={c.status === "resolved" ? "success" : "info"}
+                          />
+                          {c.status === "open" ? (
+                            <button
+                              type="button"
+                              className="text-[11px] font-medium text-brand-accent hover:underline"
+                              onClick={async () => {
+                                await apiRequest(
+                                  `/documents/${activeDoc.id}/versions/${currentVersionId}/comments/${c.id}/resolve`,
+                                  { method: "PATCH" }
+                                );
+                                queryClient.invalidateQueries({
+                                  queryKey: [
+                                    "document-comments",
+                                    activeOrganizationId,
+                                    activeDoc.id,
+                                    currentVersionId,
+                                  ],
+                                });
+                              }}
+                            >
+                              Resolve
+                            </button>
+                          ) : null}
+                        </div>
+                        <p className="mt-1.5 text-foreground">{c.body}</p>
+                      </div>
+                    ))}
+                  </div>
+                </TabsContent>
+              </Tabs>
+            </CardContent>
+          </Card>
         ) : null}
       </div>
     </div>

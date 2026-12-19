@@ -45,7 +45,7 @@ async def run_drain_cycle(db: AsyncSession) -> dict[str, int]:
             p = evt.payload or {}
             _, _, err = await dispatch_email_now(
                 recipient=p.get("recipient_email", ""),
-                subject=p.get("subject", "PactForge Notification"),
+                subject=p.get("subject", "Clausen Notification"),
                 html_body=p.get("html_body", ""),
                 text_body=p.get("text_body", ""),
             )

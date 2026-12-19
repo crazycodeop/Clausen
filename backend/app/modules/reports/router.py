@@ -610,7 +610,7 @@ async def create_report_export(
         lines = [" | ".join(headers_row)]
         lines.extend(" | ".join(r) for r in data_rows[:100])
         file_bytes = render_pdf_bytes(
-            f"PactForge Report: {payload.report_type}",
+            f"Clausen Report: {payload.report_type}",
             "\n".join(lines) if len(lines) > 1 else "No records matched.",
         )
         mime_type = "application/pdf"

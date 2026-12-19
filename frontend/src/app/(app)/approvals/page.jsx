@@ -3,10 +3,11 @@
 import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, RotateCcw, X } from "lucide-react";
-import { StatusPill } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
-import { DataTable } from "@/components/ui/DataTable";
-import { useToast } from "@/components/ui/Toast";
+import { DataTable } from "@/components/data-table";
+import { PageHeader } from "@/components/page-header";
+import { StatusPill } from "@/components/status-badge";
+import { useToast } from "@/components/toast-provider";
+import { Button } from "@/components/ui/button";
 import { useAuth } from "@/context/AuthContext";
 import { apiRequest } from "@/services/apiClient";
 
@@ -35,35 +36,38 @@ export default function ApprovalsPage() {
   }
 
   return (
-    <div className="mx-auto max-w-6xl space-y-5">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
-          Approvals Inbox
-        </h1>
-        <p className="mt-1 text-sm text-[var(--text-secondary)]">
-          Review sequential and parallel contract approval requests assigned to you.
-        </p>
-      </div>
+    <div className="w-full space-y-6">
+      <PageHeader
+        eyebrow="Governance Queue"
+        title="Approvals Inbox"
+        description="Review sequential and parallel contract approval requests assigned to you."
+      />
 
       <DataTable
+        searchable
+        searchPlaceholder="Filter approvals by contract or gate..."
+        paginated
+        pageSize={15}
         columns={[
           {
             key: "contract_number",
             header: "Contract",
+            sortable: true,
             render: (row) => (
               <Link
                 href={`/contracts/${row.contract_id}`}
-                className="font-mono-meta text-xs text-[var(--accent-primary)] hover:underline"
+                className="font-mono-meta text-xs font-medium text-primary hover:underline"
               >
                 {row.contract_number} — {row.contract_title}
               </Link>
             ),
           },
-          { key: "title", header: "Approval Gate" },
-          { key: "approval_mode", header: "Mode" },
+          { key: "title", header: "Approval Gate", sortable: true },
+          { key: "approval_mode", header: "Mode", sortable: true },
           {
             key: "my_decision",
             header: "Status",
+            sortable: true,
             render: (row) => (
               <StatusPill
                 status={row.my_decision}
@@ -80,30 +84,32 @@ export default function ApprovalsPage() {
           {
             key: "actions",
             header: "Decision",
+            align: "right",
             render: (row) =>
               row.my_decision === "pending" && row.request_status === "pending" ? (
-                <div className="flex gap-1.5">
+                <div className="inline-flex items-center justify-end gap-1.5">
                   <Button
-                    size="sm"
+                    size="xs"
                     onClick={() => handleDecide(row.approval_request_id, "approved")}
                   >
-                    <Check className="h-3.5 w-3.5" />
+                    <Check className="size-3" />
                     Approve
                   </Button>
                   <Button
-                    size="sm"
+                    size="xs"
                     variant="outline"
                     onClick={() => handleDecide(row.approval_request_id, "revision_requested")}
                   >
-                    <RotateCcw className="h-3.5 w-3.5" />
+                    <RotateCcw className="size-3" />
                     Revise
                   </Button>
                   <Button
-                    size="sm"
-                    variant="danger"
+                    size="icon-xs"
+                    variant="destructive"
+                    aria-label="Reject approval"
                     onClick={() => handleDecide(row.approval_request_id, "rejected")}
                   >
-                    <X className="h-3.5 w-3.5" />
+                    <X className="size-3" />
                   </Button>
                 </div>
               ) : null,
@@ -112,6 +118,7 @@ export default function ApprovalsPage() {
         rows={inboxQuery.data || []}
         loading={inboxQuery.isLoading}
         emptyTitle="No approval requests in your inbox"
+        emptyDescription="Pending contract approvals routed to you will appear here."
       />
     </div>
   );

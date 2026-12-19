@@ -3,8 +3,10 @@
 import { useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, KeyRound } from "lucide-react";
-import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Input";
+import { AuthSplitLayout } from "@/components/auth/AuthSplitLayout";
+import { FormField } from "@/components/form-field";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { apiRequest } from "@/services/apiClient";
 
 export default function ForgotPasswordPage() {
@@ -29,45 +31,51 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[var(--bg-canvas)] px-4">
-      <div className="w-full max-w-sm rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 space-y-4">
-        <div className="flex h-9 w-9 items-center justify-center rounded-md bg-[var(--bg-surface-elevated)] text-[var(--accent-primary)]">
-          <KeyRound className="h-4 w-4" />
+    <AuthSplitLayout>
+      <div className="space-y-4">
+        <div className="flex size-10 items-center justify-center rounded-lg border border-border bg-muted/60 text-foreground">
+          <KeyRound className="size-4" />
         </div>
-        <h1 className="text-lg font-semibold text-[var(--text-primary)]">
-          Reset your password
-        </h1>
-        <p className="text-xs text-[var(--text-secondary)]">
-          {submitted
-            ? "If an account exists for that email, a reset link valid for 30 minutes has been sent."
-            : "Enter your work email and we will send you a single-use password reset link."}
-        </p>
+        <div className="space-y-1.5">
+          <h1 className="text-2xl font-semibold tracking-[-0.025em] text-foreground">
+            Reset your password
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            {submitted
+              ? "If an account exists for that email, a single-use reset link valid for 30 minutes has been sent."
+              : "Enter your work email and we will send you a link to choose a new password."}
+          </p>
+        </div>
 
         {!submitted ? (
-          <form onSubmit={handleSubmit} className="space-y-3">
-            <Input
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="counsel@company.com"
-            />
-            <Button type="submit" className="w-full" loading={loading}>
+          <form onSubmit={handleSubmit} className="space-y-4 pt-2">
+            <FormField label="Work email" htmlFor="reset-email">
+              <Input
+                id="reset-email"
+                type="email"
+                required
+                className="h-9"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="counsel@company.com"
+              />
+            </FormField>
+            <Button type="submit" size="lg" className="w-full" loading={loading}>
               Send Reset Link
             </Button>
           </form>
         ) : null}
 
-        <div className="border-t border-[var(--border-subtle)] pt-3 text-center">
+        <div className="border-t border-border pt-4 text-center">
           <Link
             href="/login"
-            className="inline-flex items-center gap-1 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
           >
-            <ArrowLeft className="h-3 w-3" />
+            <ArrowLeft className="size-3.5" />
             Back to Sign In
           </Link>
         </div>
       </div>
-    </div>
+    </AuthSplitLayout>
   );
 }

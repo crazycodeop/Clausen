@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import * as pdfjsLib from "pdfjs-dist";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { Button } from "@/components/ui/Button";
+import { Button } from "@/components/ui/button";
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjsLib.version}/build/pdf.worker.min.mjs`;
 
@@ -53,7 +53,7 @@ export default function PdfViewerClient({ url, fallbackText = "" }) {
 
   if (error || !url) {
     return (
-      <pre className="max-h-96 overflow-auto whitespace-pre-wrap rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] p-4 text-xs text-[var(--text-primary)]">
+      <pre className="max-h-96 overflow-auto whitespace-pre-wrap rounded-md border border-border bg-muted/40 p-4 font-mono-meta text-xs leading-relaxed text-foreground">
         {fallbackText || error || "No preview text available."}
       </pre>
     );
@@ -61,32 +61,34 @@ export default function PdfViewerClient({ url, fallbackText = "" }) {
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] px-3 py-1.5 text-xs">
-        <span className="font-mono-meta">
-          Page {pageNum} of {numPages || "?"}
+      <div className="flex items-center justify-between rounded-md border border-border bg-muted/50 px-3 py-1.5 text-xs">
+        <span className="font-mono-meta text-muted-foreground">
+          Page <span className="text-foreground">{pageNum}</span> of {numPages || "?"}
         </span>
         <div className="flex gap-1">
           <Button
             type="button"
             variant="ghost"
-            size="sm"
+            size="icon-xs"
             disabled={pageNum <= 1}
             onClick={() => setPageNum((p) => Math.max(1, p - 1))}
+            aria-label="Previous page"
           >
-            <ChevronLeft className="h-3.5 w-3.5" />
+            <ChevronLeft className="size-3.5" />
           </Button>
           <Button
             type="button"
             variant="ghost"
-            size="sm"
+            size="icon-xs"
             disabled={pageNum >= numPages}
             onClick={() => setPageNum((p) => Math.min(numPages, p + 1))}
+            aria-label="Next page"
           >
-            <ChevronRight className="h-3.5 w-3.5" />
+            <ChevronRight className="size-3.5" />
           </Button>
         </div>
       </div>
-      <div className="overflow-auto rounded-md border border-[var(--border-subtle)] bg-white p-2">
+      <div className="overflow-auto rounded-md border border-border bg-white p-2 shadow-[var(--shadow-sm)]">
         <canvas ref={canvasRef} className="mx-auto block" />
       </div>
     </div>

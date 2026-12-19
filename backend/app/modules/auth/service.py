@@ -133,15 +133,15 @@ async def _issue_verification_email(
     await enqueue_and_send_email(
         db,
         recipient_email=user.email,
-        subject="Verify your PactForge CLM email address",
+        subject="Verify your Clausen email address",
         template_key="verify_email",
         html_body=(
-            f"<p>Welcome to PactForge CLM, {user.full_name}.</p>"
+            f"<p>Welcome to Clausen, {user.full_name}.</p>"
             f"<p>Verify your email address by opening this link (valid for 24 hours):</p>"
             f"<p><a href='{verify_url}'>{verify_url}</a></p>"
         ),
         text_body=(
-            f"Welcome to PactForge CLM, {user.full_name}.\n\n"
+            f"Welcome to Clausen, {user.full_name}.\n\n"
             f"Verify your email address (valid for 24 hours):\n{verify_url}\n"
         ),
         organization_id=organization_id,
@@ -771,13 +771,13 @@ async def request_password_reset(db: AsyncSession, *, email: str) -> None:
     await enqueue_and_send_email(
         db,
         recipient_email=user.email,
-        subject="Reset your PactForge CLM password",
+        subject="Reset your Clausen password",
         template_key="password_reset",
         html_body=(
-            f"<p>A password reset was requested for your PactForge CLM account.</p>"
+            f"<p>A password reset was requested for your Clausen account.</p>"
             f"<p><a href='{reset_url}'>Reset Password</a> (valid for 30 minutes)</p>"
         ),
-        text_body=f"Reset your PactForge CLM password (valid 30 min):\n{reset_url}\n",
+        text_body=f"Reset your Clausen password (valid 30 min):\n{reset_url}\n",
         aggregate_type="user",
         aggregate_id=user.id,
     )

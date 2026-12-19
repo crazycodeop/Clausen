@@ -1,7 +1,9 @@
 "use client";
 
+import { useEffect } from "react";
 import {
   Background,
+  BackgroundVariant,
   Controls,
   MiniMap,
   ReactFlow,
@@ -10,7 +12,6 @@ import {
   useNodesState,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { useEffect } from "react";
 
 export default function WorkflowCanvasClient({
   initialNodes = [],
@@ -33,7 +34,7 @@ export default function WorkflowCanvasClient({
   }, [nodes, edges, onGraphChange]);
 
   return (
-    <div className="h-[460px] w-full rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden">
+    <div className="h-[580px] w-full overflow-hidden rounded-[8px] border border-border bg-background shadow-[var(--shadow-xs)]">
       <ReactFlow
         nodes={nodes}
         edges={edges}
@@ -41,15 +42,31 @@ export default function WorkflowCanvasClient({
         onEdgesChange={onEdgesChange}
         onConnect={(params) =>
           setEdges((eds) =>
-            addEdge({ ...params, label: "default", data: { condition_branch: "default" } }, eds)
+            addEdge(
+              {
+                ...params,
+                label: "default",
+                type: "smoothstep",
+                data: { condition_branch: "default" },
+              },
+              eds
+            )
           )
         }
         onNodeClick={(_, node) => onSelectNode && onSelectNode(node)}
         fitView
       >
-        <Background gap={16} size={1} />
-        <Controls />
-        <MiniMap />
+        <Background
+          variant={BackgroundVariant.Dots}
+          gap={20}
+          size={1.2}
+          color="var(--input)"
+        />
+        <Controls showInteractive={false} />
+        <MiniMap
+          nodeColor="var(--chart-3)"
+          maskColor="rgba(51, 76, 103, 0.08)"
+        />
       </ReactFlow>
     </div>
   );

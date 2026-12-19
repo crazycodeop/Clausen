@@ -14,7 +14,7 @@ class Settings(BaseSettings):
         case_sensitive=False,
     )
 
-    app_name: str = "PactForge CLM"
+    app_name: str = "Clausen"
     environment: Literal["development", "staging", "production", "test"] = "development"
     log_level: str = "INFO"
 
@@ -62,7 +62,7 @@ class Settings(BaseSettings):
     resend_api_key: str | None = None
     brevo_api_key: str | None = None
     email_from_address: str = "noreply@pactforge.local"
-    email_from_name: str = "PactForge CLM"
+    email_from_name: str = "Clausen"
 
     ai_default_llm_provider: str = "groq"
     ai_default_chat_model: str = "openai/gpt-oss-20b"

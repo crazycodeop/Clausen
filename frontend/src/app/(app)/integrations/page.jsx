@@ -2,13 +2,18 @@
 
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { KeyRound, RefreshCw, ShieldCheck, Trash2, Webhook } from "lucide-react";
-import { Badge, StatusPill } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
-import { DataTable } from "@/components/ui/DataTable";
-import { Input } from "@/components/ui/Input";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/Tabs";
-import { useToast } from "@/components/ui/Toast";
+import { AlertTriangle, KeyRound, RefreshCw, ShieldCheck, Trash2, Webhook } from "lucide-react";
+import { DataTable } from "@/components/data-table";
+import { FormField } from "@/components/form-field";
+import { PageHeader } from "@/components/page-header";
+import { StatusBadge, StatusPill } from "@/components/status-badge";
+import { useToast } from "@/components/toast-provider";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/context/AuthContext";
 import { apiRequest } from "@/services/apiClient";
 
@@ -155,98 +160,100 @@ export default function IntegrationsPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--border-subtle)] pb-4">
-        <div>
-          <p className="font-mono-meta text-xs uppercase tracking-wider text-[var(--text-muted)]">
-            Integrations & Outbound Events
-          </p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
-            Credential Vault & Webhooks
-          </h1>
-          <p className="mt-1 text-sm text-[var(--text-secondary)]">
-            Tenant-isolated AES-256-GCM encrypted secrets (AAD-bound) and HMAC-SHA256 webhooks.
-          </p>
-        </div>
-        <div className="flex items-center gap-2 text-xs text-[var(--text-secondary)]">
-          <ShieldCheck className="h-4 w-4 text-emerald-500" />
-          Secrets are never returned in plaintext after creation.
-        </div>
-      </div>
+    <div className="w-full space-y-6">
+      <PageHeader
+        eyebrow="Integrations & Events"
+        title="Credential Vault & Webhooks"
+        description="Configure organization-owned AI, signature, and storage credentials alongside outbound event webhooks."
+        actions={
+          <StatusBadge tone="success" className="h-6 px-2.5">
+            <ShieldCheck className="size-3.5" />
+            Secrets are encrypted and masked after creation
+          </StatusBadge>
+        }
+      />
 
       <Tabs defaultValue="credentials">
-        <TabsList>
-          <TabsTrigger value="credentials">
-            <KeyRound className="mr-1.5 h-3.5 w-3.5" />
-            Encrypted Credentials
-          </TabsTrigger>
-          <TabsTrigger value="webhooks">
-            <Webhook className="mr-1.5 h-3.5 w-3.5" />
-            Outbound Webhooks
-          </TabsTrigger>
-        </TabsList>
+        <div className="border-b border-border">
+          <TabsList variant="line" className="h-10">
+            <TabsTrigger value="credentials">
+              <KeyRound className="size-3.5" />
+              Encrypted Credentials
+            </TabsTrigger>
+            <TabsTrigger value="webhooks">
+              <Webhook className="size-3.5" />
+              Outbound Webhooks
+            </TabsTrigger>
+          </TabsList>
+        </div>
 
         <TabsContent value="credentials" className="mt-4 space-y-5">
-          <form
-            onSubmit={handleCreateCredential}
-            className="grid gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:grid-cols-6"
-          >
-            <div>
-              <label className="mb-1 block text-xs text-[var(--text-muted)]">Category</label>
-              <select
-                value={category}
-                onChange={(e) => setCategory(e.target.value)}
-                className="h-9 w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-sm"
+          <Card className="py-5 shadow-[var(--shadow-sm)]">
+            <CardContent className="px-5">
+              <form
+                onSubmit={handleCreateCredential}
+                className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-[1fr_0.9fr_1.35fr_1fr_1.15fr_auto]"
               >
-                <option value="ai">AI Provider</option>
-                <option value="signature">Signature</option>
-                <option value="email">Email SMTP/API</option>
-                <option value="storage">Storage S3/R2</option>
-                <option value="webhook_signing">Webhook Signing</option>
-              </select>
-            </div>
-            <div>
-              <label className="mb-1 block text-xs text-[var(--text-muted)]">Provider Code</label>
-              <Input
-                value={providerCode}
-                onChange={(e) => setProviderCode(e.target.value)}
-                placeholder="groq / openai / docusign"
-                required
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs text-[var(--text-muted)]">Label</label>
-              <Input
-                value={label}
-                onChange={(e) => setLabel(e.target.value)}
-                placeholder="Production Groq Key"
-                required
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs text-[var(--text-muted)]">API Key / Secret</label>
-              <Input
-                type="password"
-                value={apiKey}
-                onChange={(e) => setApiKey(e.target.value)}
-                placeholder="sk_..."
-                required
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs text-[var(--text-muted)]">Base URL (optional)</label>
-              <Input
-                value={baseUrl}
-                onChange={(e) => setBaseUrl(e.target.value)}
-                placeholder="https://api.groq.com/openai/v1"
-              />
-            </div>
-            <div className="flex items-end">
-              <Button type="submit" disabled={submittingCred} className="w-full">
-                {submittingCred ? "Encrypting..." : "Store Credential"}
-              </Button>
-            </div>
-          </form>
+                <FormField label="Category" htmlFor="cred-category">
+                  <NativeSelect
+                    id="cred-category"
+                    className="w-full"
+                    value={category}
+                    onChange={(e) => setCategory(e.target.value)}
+                  >
+                    <NativeSelectOption value="ai">AI Provider</NativeSelectOption>
+                    <NativeSelectOption value="signature">Signature</NativeSelectOption>
+                    <NativeSelectOption value="email">Email Delivery</NativeSelectOption>
+                    <NativeSelectOption value="storage">Cloud Storage</NativeSelectOption>
+                    <NativeSelectOption value="webhook_signing">
+                      Webhook Signing
+                    </NativeSelectOption>
+                  </NativeSelect>
+                </FormField>
+                <FormField label="Provider Code" htmlFor="cred-provider" required>
+                  <Input
+                    id="cred-provider"
+                    value={providerCode}
+                    onChange={(e) => setProviderCode(e.target.value)}
+                    placeholder="groq / openai / docusign"
+                    required
+                  />
+                </FormField>
+                <FormField label="Label" htmlFor="cred-label" required>
+                  <Input
+                    id="cred-label"
+                    value={label}
+                    onChange={(e) => setLabel(e.target.value)}
+                    placeholder="Production Provider Key"
+                    required
+                  />
+                </FormField>
+                <FormField label="Key / Secret" htmlFor="cred-key" required>
+                  <Input
+                    id="cred-key"
+                    type="password"
+                    value={apiKey}
+                    onChange={(e) => setApiKey(e.target.value)}
+                    placeholder="••••••••"
+                    required
+                  />
+                </FormField>
+                <FormField label="Endpoint URL" htmlFor="cred-url">
+                  <Input
+                    id="cred-url"
+                    value={baseUrl}
+                    onChange={(e) => setBaseUrl(e.target.value)}
+                    placeholder="https://..."
+                  />
+                </FormField>
+                <div className="flex items-end">
+                  <Button type="submit" loading={submittingCred} className="w-full">
+                    Store Credential
+                  </Button>
+                </div>
+              </form>
+            </CardContent>
+          </Card>
 
           <DataTable
             columns={[
@@ -254,7 +261,7 @@ export default function IntegrationsPage() {
               {
                 key: "category",
                 header: "Category",
-                render: (c) => <Badge tone="neutral">{c.category}</Badge>,
+                render: (c) => <StatusBadge tone="neutral">{c.category}</StatusBadge>,
               },
               {
                 key: "provider_code",
@@ -272,24 +279,44 @@ export default function IntegrationsPage() {
                 render: (c) => (
                   <StatusPill
                     status={c.status}
-                    tone={c.status === "active" ? "success" : c.status === "error" ? "danger" : "neutral"}
+                    tone={
+                      c.status === "active"
+                        ? "success"
+                        : c.status === "error"
+                          ? "danger"
+                          : "neutral"
+                    }
                   />
                 ),
               },
               {
                 key: "actions",
                 header: "Actions",
+                align: "right",
                 render: (c) => (
-                  <div className="flex items-center gap-1.5">
-                    <Button size="sm" variant="secondary" onClick={() => handleTestCredential(c.id)}>
-                      <RefreshCw className="mr-1 h-3 w-3" />
+                  <div className="inline-flex items-center justify-end gap-1.5">
+                    <Button
+                      size="xs"
+                      variant="outline"
+                      onClick={() => handleTestCredential(c.id)}
+                    >
+                      <RefreshCw className="size-3" />
                       Test
                     </Button>
-                    <Button size="sm" variant="ghost" onClick={() => setSelectedCredentialId(c.id)}>
+                    <Button
+                      size="xs"
+                      variant="ghost"
+                      onClick={() => setSelectedCredentialId(c.id)}
+                    >
                       Logs
                     </Button>
-                    <Button size="sm" variant="ghost" onClick={() => handleRevokeCredential(c.id)}>
-                      <Trash2 className="h-3.5 w-3.5 text-rose-500" />
+                    <Button
+                      size="icon-xs"
+                      variant="ghost"
+                      aria-label="Revoke credential"
+                      onClick={() => handleRevokeCredential(c.id)}
+                    >
+                      <Trash2 className="size-3.5 text-destructive" />
                     </Button>
                   </div>
                 ),
@@ -300,79 +327,108 @@ export default function IntegrationsPage() {
           />
 
           {selectedCredentialId ? (
-            <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
-              <div className="mb-2 flex items-center justify-between">
-                <h2 className="text-sm font-semibold">Credential Health & Verification Logs</h2>
-                <Button size="sm" variant="ghost" onClick={() => setSelectedCredentialId(null)}>
+            <Card className="gap-3 py-5 shadow-[var(--shadow-sm)]">
+              <CardHeader className="flex flex-row items-center justify-between px-5 pb-0">
+                <CardTitle className="text-sm font-semibold">
+                  Credential Health & Verification Logs
+                </CardTitle>
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  onClick={() => setSelectedCredentialId(null)}
+                >
                   Close
                 </Button>
-              </div>
-              <DataTable
-                columns={[
-                  { key: "operation", header: "Operation", cellClassName: "font-mono-meta text-xs" },
-                  { key: "status", header: "Result" },
-                  { key: "latency_ms", header: "Latency (ms)", cellClassName: "font-mono-meta text-xs" },
-                  { key: "created_at", header: "Timestamp", cellClassName: "font-mono-meta text-xs" },
-                ]}
-                rows={credLogsQuery.data || []}
-                emptyTitle="No test logs recorded yet"
-              />
-            </div>
+              </CardHeader>
+              <CardContent className="px-5">
+                <DataTable
+                  columns={[
+                    {
+                      key: "operation",
+                      header: "Operation",
+                      cellClassName: "font-mono-meta text-xs",
+                    },
+                    { key: "status", header: "Result" },
+                    {
+                      key: "latency_ms",
+                      header: "Latency (ms)",
+                      cellClassName: "font-mono-meta text-xs",
+                    },
+                    {
+                      key: "created_at",
+                      header: "Timestamp",
+                      cellClassName: "font-mono-meta text-xs",
+                    },
+                  ]}
+                  rows={credLogsQuery.data || []}
+                  emptyTitle="No test logs recorded yet"
+                />
+              </CardContent>
+            </Card>
           ) : null}
         </TabsContent>
 
         <TabsContent value="webhooks" className="mt-4 space-y-5">
           {newSigningSecret ? (
-            <div className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-4 text-sm">
-              <div className="font-semibold text-amber-700 dark:text-amber-300">
-                Copy HMAC Signing Secret Now (Shown Once)
-              </div>
-              <code className="mt-1 block font-mono-meta text-xs break-all">
+            <Alert className="border-warning/40 bg-warning-subtle text-foreground">
+              <AlertTriangle className="size-4 text-warning" />
+              <AlertTitle className="text-xs font-semibold">
+                Copy Webhook Signing Secret Now (Shown Once)
+              </AlertTitle>
+              <AlertDescription className="mt-1 font-mono-meta text-xs break-all">
                 {newSigningSecret}
-              </code>
-            </div>
+              </AlertDescription>
+            </Alert>
           ) : null}
 
-          <form
-            onSubmit={handleCreateWebhook}
-            className="grid gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:grid-cols-4"
-          >
-            <div>
-              <label className="mb-1 block text-xs text-[var(--text-muted)]">Target URL</label>
-              <Input
-                type="url"
-                value={webhookUrl}
-                onChange={(e) => setWebhookUrl(e.target.value)}
-                placeholder="https://hooks.example.com/pactforge"
-                required
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs text-[var(--text-muted)]">Subscribed Events</label>
-              <Input
-                value={webhookEvents}
-                onChange={(e) => setWebhookEvents(e.target.value)}
-                placeholder="contract.created,signature.completed"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs text-[var(--text-muted)]">Description</label>
-              <Input
-                value={webhookDesc}
-                onChange={(e) => setWebhookDesc(e.target.value)}
-                placeholder="ERP contract sync"
-              />
-            </div>
-            <div className="flex items-end">
-              <Button type="submit" className="w-full">
-                Register Webhook
-              </Button>
-            </div>
-          </form>
+          <Card className="py-5 shadow-[var(--shadow-sm)]">
+            <CardContent className="px-5">
+              <form
+                onSubmit={handleCreateWebhook}
+                className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4"
+              >
+                <FormField label="Target URL" htmlFor="wh-url" required>
+                  <Input
+                    id="wh-url"
+                    type="url"
+                    value={webhookUrl}
+                    onChange={(e) => setWebhookUrl(e.target.value)}
+                    placeholder="https://hooks.example.com/clausen-events"
+                    required
+                  />
+                </FormField>
+                <FormField label="Subscribed Events" htmlFor="wh-events">
+                  <Input
+                    id="wh-events"
+                    value={webhookEvents}
+                    onChange={(e) => setWebhookEvents(e.target.value)}
+                    placeholder="contract.created,signature.completed"
+                  />
+                </FormField>
+                <FormField label="Description" htmlFor="wh-desc">
+                  <Input
+                    id="wh-desc"
+                    value={webhookDesc}
+                    onChange={(e) => setWebhookDesc(e.target.value)}
+                    placeholder="ERP contract sync"
+                  />
+                </FormField>
+                <div className="flex items-end">
+                  <Button type="submit" className="w-full">
+                    Register Webhook
+                  </Button>
+                </div>
+              </form>
+            </CardContent>
+          </Card>
 
           <DataTable
             columns={[
-              { key: "url", header: "Endpoint URL", cellClassName: "font-mono-meta text-xs" },
+              {
+                key: "url",
+                header: "Endpoint URL",
+                cellClassName: "font-mono-meta text-xs",
+              },
               {
                 key: "subscribed_events",
                 header: "Events",
@@ -391,16 +447,30 @@ export default function IntegrationsPage() {
               {
                 key: "actions",
                 header: "Actions",
+                align: "right",
                 render: (w) => (
-                  <div className="flex items-center gap-1.5">
-                    <Button size="sm" variant="secondary" onClick={() => handleToggleWebhook(w)}>
+                  <div className="inline-flex items-center justify-end gap-1.5">
+                    <Button
+                      size="xs"
+                      variant="outline"
+                      onClick={() => handleToggleWebhook(w)}
+                    >
                       {w.is_active ? "Disable" : "Enable"}
                     </Button>
-                    <Button size="sm" variant="ghost" onClick={() => setSelectedWebhookId(w.id)}>
+                    <Button
+                      size="xs"
+                      variant="ghost"
+                      onClick={() => setSelectedWebhookId(w.id)}
+                    >
                       Deliveries
                     </Button>
-                    <Button size="sm" variant="ghost" onClick={() => handleDeleteWebhook(w.id)}>
-                      <Trash2 className="h-3.5 w-3.5 text-rose-500" />
+                    <Button
+                      size="icon-xs"
+                      variant="ghost"
+                      aria-label="Delete webhook"
+                      onClick={() => handleDeleteWebhook(w.id)}
+                    >
+                      <Trash2 className="size-3.5 text-destructive" />
                     </Button>
                   </div>
                 ),
@@ -411,24 +481,36 @@ export default function IntegrationsPage() {
           />
 
           {selectedWebhookId ? (
-            <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
-              <div className="mb-2 flex items-center justify-between">
-                <h2 className="text-sm font-semibold">Recent Webhook Deliveries</h2>
-                <Button size="sm" variant="ghost" onClick={() => setSelectedWebhookId(null)}>
+            <Card className="gap-3 py-5 shadow-[var(--shadow-sm)]">
+              <CardHeader className="flex flex-row items-center justify-between px-5 pb-0">
+                <CardTitle className="text-sm font-semibold">
+                  Recent Webhook Deliveries
+                </CardTitle>
+                <Button
+                  size="xs"
+                  variant="ghost"
+                  onClick={() => setSelectedWebhookId(null)}
+                >
                   Close
                 </Button>
-              </div>
-              <DataTable
-                columns={[
-                  { key: "event_type", header: "Event", cellClassName: "font-mono-meta text-xs" },
-                  { key: "status", header: "Status" },
-                  { key: "response_status", header: "HTTP" },
-                  { key: "attempt_number", header: "Attempt" },
-                ]}
-                rows={webhookDeliveriesQuery.data || []}
-                emptyTitle="No deliveries sent yet"
-              />
-            </div>
+              </CardHeader>
+              <CardContent className="px-5">
+                <DataTable
+                  columns={[
+                    {
+                      key: "event_type",
+                      header: "Event",
+                      cellClassName: "font-mono-meta text-xs",
+                    },
+                    { key: "status", header: "Status" },
+                    { key: "response_status", header: "HTTP" },
+                    { key: "attempt_number", header: "Attempt" },
+                  ]}
+                  rows={webhookDeliveriesQuery.data || []}
+                  emptyTitle="No deliveries sent yet"
+                />
+              </CardContent>
+            </Card>
           ) : null}
         </TabsContent>
       </Tabs>

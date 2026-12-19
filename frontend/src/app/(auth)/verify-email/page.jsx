@@ -4,8 +4,10 @@ import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { CheckCircle2, MailCheck, XCircle } from "lucide-react";
-import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Input";
+import { AuthSplitLayout } from "@/components/auth/AuthSplitLayout";
+import { FormField } from "@/components/form-field";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { apiRequest } from "@/services/apiClient";
 
 function VerifyEmailInner() {
@@ -56,55 +58,58 @@ function VerifyEmailInner() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[var(--bg-canvas)] px-4">
-      <div className="w-full max-w-sm rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 text-center space-y-4">
-        <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-full bg-[var(--bg-surface-elevated)]">
+    <AuthSplitLayout>
+      <div className="space-y-4">
+        <div className="flex size-10 items-center justify-center rounded-lg border border-border bg-muted/60">
           {status === "verified" ? (
-            <CheckCircle2 className="h-5 w-5 text-[var(--status-success)]" />
+            <CheckCircle2 className="size-5 text-success" />
           ) : status === "error" ? (
-            <XCircle className="h-5 w-5 text-[var(--status-danger)]" />
+            <XCircle className="size-5 text-destructive" />
           ) : (
-            <MailCheck className="h-5 w-5 text-[var(--accent-primary)]" />
+            <MailCheck className="size-5 text-foreground" />
           )}
         </div>
 
-        <h1 className="text-lg font-semibold text-[var(--text-primary)]">
-          {status === "verified"
-            ? "Email Verified"
-            : status === "error"
-              ? "Verification Failed"
-              : "Email Verification"}
-        </h1>
+        <div className="space-y-1.5">
+          <h1 className="text-2xl font-semibold tracking-[-0.025em] text-foreground">
+            {status === "verified"
+              ? "Email verified"
+              : status === "error"
+                ? "Verification failed"
+                : "Email verification"}
+          </h1>
 
-        <p className="text-xs text-[var(--text-secondary)]">
-          {status === "verifying"
-            ? "Confirming your verification token..."
-            : message || "Enter your email to request a new verification link."}
-        </p>
+          <p className="text-sm text-muted-foreground">
+            {status === "verifying"
+              ? "Confirming your verification link..."
+              : message || "Enter your work email to request a new verification link."}
+          </p>
+        </div>
 
         {status === "verified" ? (
-          <Link
-            href="/login"
-            className="inline-flex h-9 w-full items-center justify-center rounded-md bg-[var(--accent-primary)] text-sm font-medium text-[var(--accent-foreground)]"
-          >
-            Sign In
-          </Link>
+          <Button asChild size="lg" className="w-full">
+            <Link href="/login">Sign In</Link>
+          </Button>
         ) : (
-          <form onSubmit={handleResend} className="space-y-3 text-left">
-            <Input
-              type="email"
-              required
-              value={resendEmail}
-              onChange={(e) => setResendEmail(e.target.value)}
-              placeholder="counsel@company.com"
-            />
-            <Button type="submit" variant="secondary" className="w-full">
+          <form onSubmit={handleResend} className="space-y-3 pt-1">
+            <FormField label="Work email" htmlFor="resend-email">
+              <Input
+                id="resend-email"
+                type="email"
+                required
+                className="h-9"
+                value={resendEmail}
+                onChange={(e) => setResendEmail(e.target.value)}
+                placeholder="counsel@company.com"
+              />
+            </FormField>
+            <Button type="submit" variant="secondary" size="lg" className="w-full">
               Resend Verification Email
             </Button>
           </form>
         )}
       </div>
-    </div>
+    </AuthSplitLayout>
   );
 }
 

@@ -3,37 +3,75 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, FileCheck2, Lock, ShieldCheck } from "lucide-react";
-import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Input";
-import { useToast } from "@/components/ui/Toast";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { AlertCircle, ArrowLeft, Eye, EyeOff, Globe, Lock, ShieldCheck } from "lucide-react";
+import { Controller, useForm } from "react-hook-form";
+import { z } from "zod";
+import { AuthSplitLayout } from "@/components/auth/AuthSplitLayout";
+import { FormField } from "@/components/form-field";
+import { useToast } from "@/components/toast-provider";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Separator } from "@/components/ui/separator";
 import { useAuth } from "@/context/AuthContext";
 import { apiRequest } from "@/services/apiClient";
+
+const loginSchema = z.object({
+  email: z.string().trim().email("Enter a valid work email address."),
+  password: z.string().min(1, "Password is required."),
+  rememberSession: z.boolean().optional(),
+});
+
+const mfaSchema = z.object({
+  code: z.string().trim().min(6, "Enter your 6-digit authenticator or recovery code."),
+});
 
 export default function LoginPage() {
   const router = useRouter();
   const { completeAuthSession } = useAuth();
   const { notify } = useToast();
 
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [mfaChallengeToken, setMfaChallengeToken] = useState(null);
-  const [mfaCode, setMfaCode] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const [serverError, setServerError] = useState("");
 
-  async function handlePasswordLogin(e) {
-    e.preventDefault();
-    setError("");
-    setLoading(true);
+  const loginForm = useForm({
+    resolver: zodResolver(loginSchema),
+    defaultValues: {
+      email: "",
+      password: "",
+      rememberSession: true,
+    },
+  });
+
+  const mfaForm = useForm({
+    resolver: zodResolver(mfaSchema),
+    defaultValues: {
+      code: "",
+    },
+  });
+
+  async function onSubmitCredentials(values) {
+    setServerError("");
     try {
       const data = await apiRequest("/auth/login", {
         method: "POST",
         skipAuth: true,
         organizationId: null,
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({
+          email: values.email,
+          password: values.password,
+        }),
       });
+
+      if (typeof window !== "undefined") {
+        window.localStorage.setItem(
+          "pactforge_remember_session",
+          values.rememberSession ? "1" : "0"
+        );
+      }
 
       if (data.status === "mfa_required") {
         setMfaChallengeToken(data.mfa_challenge_token);
@@ -48,16 +86,12 @@ export default function LoginPage() {
         router.push("/dashboard");
       }
     } catch (err) {
-      setError(err.message || "Unable to sign in.");
-    } finally {
-      setLoading(false);
+      setServerError(err.message || "Unable to sign in. Check your credentials and try again.");
     }
   }
 
-  async function handleMfaVerify(e) {
-    e.preventDefault();
-    setError("");
-    setLoading(true);
+  async function onSubmitMfa(values) {
+    setServerError("");
     try {
       const data = await apiRequest("/auth/mfa/verify", {
         method: "POST",
@@ -65,21 +99,19 @@ export default function LoginPage() {
         organizationId: null,
         body: JSON.stringify({
           mfa_challenge_token: mfaChallengeToken,
-          code: mfaCode.trim(),
+          code: values.code.trim(),
         }),
       });
       completeAuthSession(data);
-      notify({ title: "MFA verified", tone: "success" });
+      notify({ title: "Verification successful", tone: "success" });
       router.push("/dashboard");
     } catch (err) {
-      setError(err.message || "Invalid verification code.");
-    } finally {
-      setLoading(false);
+      setServerError(err.message || "Invalid verification code.");
     }
   }
 
-  async function handleGoogleOAuth() {
-    setError("");
+  async function handleGoogleSignIn() {
+    setServerError("");
     try {
       const res = await apiRequest("/auth/oauth/google/start", {
         method: "GET",
@@ -90,131 +122,170 @@ export default function LoginPage() {
         window.location.href = res.authorization_url;
       }
     } catch (err) {
-      setError(err.message || "Google OAuth is unavailable.");
+      setServerError(err.message || "Google sign-in is currently unavailable.");
     }
   }
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-[var(--bg-canvas)] px-4 py-12">
-      <div className="w-full max-w-sm rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6">
-        <div className="mb-5 flex items-center justify-between">
-          <div className="flex items-center gap-2 font-semibold">
-            <span className="flex h-7 w-7 items-center justify-center rounded-md bg-[var(--accent-primary)] text-[var(--accent-foreground)]">
-              <FileCheck2 className="h-4 w-4" />
-            </span>
-            <span className="text-sm">PactForge CLM</span>
-          </div>
-          <Badge tone={mfaChallengeToken ? "info" : "success"} dot>
-            {mfaChallengeToken ? "MFA Step" : "Argon2id + JWT"}
-          </Badge>
+    <AuthSplitLayout>
+      <div>
+        <div className="space-y-1.5">
+          <h1 className="text-2xl font-semibold tracking-[-0.025em] text-foreground">
+            {mfaChallengeToken ? "Verify two-factor code" : "Sign in to your workspace"}
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            {mfaChallengeToken
+              ? "Enter a 6-digit authenticator code or single-use recovery code to continue."
+              : "Access your organization contracts, approvals, and documents."}
+          </p>
         </div>
 
-        <h1 className="text-lg font-semibold text-[var(--text-primary)]">
-          {mfaChallengeToken ? "Verify two-factor code" : "Sign in to your workspace"}
-        </h1>
-        <p className="mt-1 text-xs text-[var(--text-secondary)]">
-          {mfaChallengeToken
-            ? "Enter a 6-digit TOTP authenticator code or single-use recovery code."
-            : "Access your organization contracts, approvals, and AI repository."}
-        </p>
-
-        {error ? (
-          <div
-            role="alert"
-            className="mt-4 rounded-md border border-[var(--status-danger)] bg-[var(--status-danger-bg)] px-3 py-2 text-xs text-[var(--status-danger)]"
-          >
-            {error}
-          </div>
+        {serverError ? (
+          <Alert variant="destructive" className="mt-5">
+            <AlertCircle className="size-4" />
+            <AlertDescription>{serverError}</AlertDescription>
+          </Alert>
         ) : null}
 
         {!mfaChallengeToken ? (
-          <form className="mt-5 space-y-3.5" onSubmit={handlePasswordLogin}>
-            <div>
-              <label
-                htmlFor="email"
-                className="mb-1 block text-xs font-medium text-[var(--text-secondary)]"
-              >
-                Work email
-              </label>
+          <form
+            className="mt-6 space-y-4"
+            onSubmit={loginForm.handleSubmit(onSubmitCredentials)}
+            noValidate
+          >
+            <FormField
+              label="Work email"
+              htmlFor="email"
+              error={loginForm.formState.errors.email?.message}
+            >
               <Input
                 id="email"
                 type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                autoComplete="email"
                 placeholder="counsel@company.com"
+                className="h-9"
+                aria-invalid={Boolean(loginForm.formState.errors.email) || undefined}
+                {...loginForm.register("email")}
               />
-            </div>
-            <div>
-              <div className="mb-1 flex items-center justify-between">
-                <label
-                  htmlFor="password"
-                  className="block text-xs font-medium text-[var(--text-secondary)]"
-                >
-                  Password
-                </label>
+            </FormField>
+
+            <FormField
+              label="Password"
+              htmlFor="password"
+              error={loginForm.formState.errors.password?.message}
+              rightSlot={
                 <Link
                   href="/forgot-password"
-                  className="text-[11px] text-[var(--accent-primary)] hover:underline"
+                  className="text-xs font-medium text-muted-foreground transition-colors hover:text-foreground hover:underline"
                 >
                   Forgot password?
                 </Link>
+              }
+            >
+              <div className="relative">
+                <Input
+                  id="password"
+                  type={showPassword ? "text" : "password"}
+                  autoComplete="current-password"
+                  placeholder="Enter your password"
+                  className="h-9 pr-10"
+                  aria-invalid={Boolean(loginForm.formState.errors.password) || undefined}
+                  {...loginForm.register("password")}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? "Hide input" : "Reveal input"}
+                  title={showPassword ? "Hide password" : "Show password"}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-muted-foreground transition-colors hover:text-foreground"
+                >
+                  {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                </button>
               </div>
-              <Input
-                id="password"
-                type="password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••••••"
-              />
-            </div>
+            </FormField>
 
-            <Button type="submit" className="w-full" loading={loading}>
-              <Lock className="h-3.5 w-3.5" />
+            <Controller
+              name="rememberSession"
+              control={loginForm.control}
+              render={({ field }) => (
+                <label className="flex cursor-pointer select-none items-center gap-2 text-xs text-muted-foreground">
+                  <Checkbox
+                    checked={Boolean(field.value)}
+                    onCheckedChange={(checked) => field.onChange(Boolean(checked))}
+                  />
+                  <span>Remember this session on this device</span>
+                </label>
+              )}
+            />
+
+            <Button
+              type="submit"
+              className="w-full"
+              size="lg"
+              loading={loginForm.formState.isSubmitting}
+            >
+              <Lock className="size-3.5" />
               Sign In
             </Button>
+
+            <div className="relative flex items-center py-1">
+              <Separator className="flex-1" />
+              <span className="px-3 text-[11px] uppercase tracking-wider text-muted-foreground">
+                Or
+              </span>
+              <Separator className="flex-1" />
+            </div>
 
             <Button
               type="button"
               variant="outline"
+              size="lg"
               className="w-full"
-              onClick={handleGoogleOAuth}
+              onClick={handleGoogleSignIn}
             >
+              <Globe className="size-4 text-muted-foreground" strokeWidth={1.75} />
               Continue with Google
             </Button>
           </form>
         ) : (
-          <form className="mt-5 space-y-3.5" onSubmit={handleMfaVerify}>
-            <div>
-              <label
-                htmlFor="mfa-code"
-                className="mb-1 block text-xs font-medium text-[var(--text-secondary)]"
-              >
-                Authenticator or Recovery Code
-              </label>
+          <form
+            className="mt-6 space-y-4"
+            onSubmit={mfaForm.handleSubmit(onSubmitMfa)}
+            noValidate
+          >
+            <FormField
+              label="Authenticator or Recovery Code"
+              htmlFor="mfa-code"
+              error={mfaForm.formState.errors.code?.message}
+            >
               <Input
                 id="mfa-code"
-                value={mfaCode}
-                onChange={(e) => setMfaCode(e.target.value)}
-                placeholder="123456 or ABCD-EFGH"
-                required
                 autoFocus
-                className="font-mono-meta tracking-wider"
+                placeholder="123456 or ABCD-EFGH"
+                className="h-9 font-mono-meta tracking-wider"
+                aria-invalid={Boolean(mfaForm.formState.errors.code) || undefined}
+                {...mfaForm.register("code")}
               />
-            </div>
-            <Button type="submit" className="w-full" loading={loading}>
-              <ShieldCheck className="h-3.5 w-3.5" />
+            </FormField>
+
+            <Button
+              type="submit"
+              className="w-full"
+              size="lg"
+              loading={mfaForm.formState.isSubmitting}
+            >
+              <ShieldCheck className="size-4" />
               Verify & Sign In
             </Button>
+
             <Button
               type="button"
               variant="ghost"
               className="w-full"
               onClick={() => {
                 setMfaChallengeToken(null);
-                setMfaCode("");
-                setError("");
+                mfaForm.reset();
+                setServerError("");
               }}
             >
               Use another account
@@ -222,24 +293,27 @@ export default function LoginPage() {
           </form>
         )}
 
-        <div className="mt-5 space-y-2 border-t border-[var(--border-subtle)] pt-4 text-center text-xs text-[var(--text-secondary)]">
+        <div className="mt-7 space-y-2.5 border-t border-border pt-5 text-center text-xs text-muted-foreground">
           <div>
-            New to PactForge?{" "}
-            <Link href="/register" className="font-medium text-[var(--accent-primary)] hover:underline">
+            New to Clausen?{" "}
+            <Link
+              href="/register"
+              className="font-semibold text-foreground underline-offset-4 hover:underline"
+            >
               Create an organization
             </Link>
           </div>
           <div>
             <Link
               href="/"
-              className="inline-flex items-center gap-1 hover:text-[var(--text-primary)]"
+              className="inline-flex items-center gap-1 text-muted-foreground transition-colors hover:text-foreground"
             >
-              <ArrowLeft className="h-3 w-3" />
-              Back to marketing site
+              <ArrowLeft className="size-3" />
+              Back to product overview
             </Link>
           </div>
         </div>
       </div>
-    </div>
+    </AuthSplitLayout>
   );
 }

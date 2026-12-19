@@ -4,86 +4,80 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  BarChart3,
   Bell,
   Building2,
   CalendarClock,
   Check,
-  CheckSquare,
-  ChevronDown,
-  ChevronLeft,
-  ChevronRight,
-  FileCheck2,
-  FileStack,
+  CheckCheck,
+  ChevronsUpDown,
+  EllipsisVertical,
+  FilePlus2,
   FileText,
-  FolderOpen,
-  GitBranch,
-  LayoutDashboard,
+  FolderUp,
   LogOut,
   Moon,
-  PenTool,
-  Plug,
+  PenLine,
+  PlusCircle,
   Search,
   Settings,
   ShieldCheck,
-  Sparkles,
   Sun,
 } from "lucide-react";
-import { Button } from "@/components/ui/Button";
+import { ClausenLogo, ClausenMark } from "@/components/brand-mark";
+import { LayoutControls } from "@/components/layout/LayoutControls";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
-} from "@/components/ui/DropdownMenu";
+} from "@/components/ui/dropdown-menu";
+import { Kbd } from "@/components/ui/kbd";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import { Separator } from "@/components/ui/separator";
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarInset,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarProvider,
+  SidebarTrigger,
+  useSidebar,
+} from "@/components/ui/sidebar";
 import { useAuth } from "@/context/AuthContext";
 import { useCommandPalette } from "@/context/CommandPaletteContext";
+import { usePreferences } from "@/context/PreferencesContext";
 import { useTheme } from "@/context/ThemeContext";
-import { cn } from "@/utils/cn";
+import { APP_NAV_GROUPS, DOMAIN_ICONS } from "@/lib/icons";
+import { cn } from "@/lib/utils";
+import { apiRequest } from "@/services/apiClient";
 
-const NAV_GROUPS = [
-  {
-    label: "Core",
-    items: [
-      { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-      { href: "/contracts", label: "Contracts", icon: FileText },
-      { href: "/approvals", label: "Approvals", icon: CheckSquare },
-      { href: "/signatures", label: "Signatures", icon: PenTool },
-    ],
-  },
-  {
-    label: "Directory",
-    items: [
-      { href: "/counterparties", label: "Counterparties", icon: Building2 },
-      { href: "/documents", label: "Documents", icon: FolderOpen },
-      { href: "/templates", label: "Templates & Clauses", icon: FileStack },
-    ],
-  },
-  {
-    label: "Operations",
-    items: [
-      { href: "/renewals", label: "Renewals & Obligations", icon: CalendarClock },
-      { href: "/workflows", label: "Workflows", icon: GitBranch },
-      { href: "/ai", label: "AI Assistant", icon: Sparkles },
-      { href: "/reports", label: "Reports & Analytics", icon: BarChart3 },
-    ],
-  },
-  {
-    label: "Admin",
-    items: [
-      { href: "/integrations", label: "Integrations", icon: Plug },
-      { href: "/settings", label: "Settings", icon: Settings },
-    ],
-  },
-];
+function getInitials(name, fallback = "CL") {
+  if (!name) return fallback;
+  const parts = String(name).trim().split(/\s+/);
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0] || ""}${parts[parts.length - 1][0] || ""}`.toUpperCase();
+}
 
-export function AppShell({ children }) {
+function ClausenSidebar({ variant, collapsible }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { open: openPalette } = useCommandPalette();
-  const { theme, toggleTheme } = useTheme();
+  const { state, isMobile, toggleSidebar } = useSidebar();
   const {
     user,
     organizations,
@@ -92,239 +86,486 @@ export function AppShell({ children }) {
     switchOrganization,
     logout,
   } = useAuth();
-  const [collapsed, setCollapsed] = useState(false);
 
+  const isCollapsed = state === "collapsed" && !isMobile;
+
+  // Preserve '[' shortcut for collapsing/expanding sidebar
   useEffect(() => {
     function onKeyDown(e) {
       const tag = e.target?.tagName?.toLowerCase();
-      if (tag === "input" || tag === "textarea" || e.target?.isContentEditable) {
+      if (tag === "input" || tag === "textarea" || tag === "select" || e.target?.isContentEditable) {
         return;
       }
       if (e.key === "[" && !e.ctrlKey && !e.metaKey && !e.altKey) {
         e.preventDefault();
-        setCollapsed((prev) => !prev);
+        toggleSidebar();
       }
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [toggleSidebar]);
 
   return (
-    <div className="flex min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)]">
-      <aside
-        aria-label="Primary Sidebar"
-        className={cn(
-          "flex flex-col border-r border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] transition-[width] duration-150 shrink-0",
-          collapsed ? "w-14" : "w-60"
-        )}
-      >
-        <div className="flex h-13 items-center justify-between border-b border-[var(--border-subtle)] px-3">
-          <Link
-            href="/dashboard"
-            className="flex items-center gap-2 font-semibold tracking-tight text-[var(--text-primary)] overflow-hidden"
-          >
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[var(--accent-primary)] text-[var(--accent-foreground)]">
-              <FileCheck2 className="h-4 w-4" />
-            </span>
-            {!collapsed ? <span className="truncate text-sm">PactForge</span> : null}
-          </Link>
-          <button
-            type="button"
-            onClick={() => setCollapsed((prev) => !prev)}
-            aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-            title="Toggle sidebar ([)"
-            className="rounded p-1 text-[var(--text-muted)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)] cursor-pointer"
-          >
-            {collapsed ? (
-              <ChevronRight className="h-4 w-4" />
-            ) : (
-              <ChevronLeft className="h-4 w-4" />
-            )}
-          </button>
-        </div>
+    <Sidebar variant={variant} collapsible={collapsible}>
+      <SidebarHeader className="gap-2 pb-1">
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              asChild
+              size="lg"
+              tooltip="Clausen"
+              className="hover:bg-transparent active:bg-transparent data-[active=true]:bg-transparent"
+            >
+              <Link href="/dashboard" className="items-center">
+                {isCollapsed ? (
+                  <ClausenMark className="size-6" />
+                ) : (
+                  <ClausenLogo wordmarkClassName="h-[22px] w-auto" />
+                )}
+              </Link>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
 
-        <nav className="flex-1 space-y-5 overflow-y-auto px-2 py-4">
-          {NAV_GROUPS.map((group) => (
-            <div key={group.label}>
-              {!collapsed ? (
-                <div className="mb-1.5 px-2.5 text-[11px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
-                  {group.label}
-                </div>
-              ) : null}
-              <ul className="space-y-0.5">
+        {/* Organization Switcher */}
+        {!isCollapsed ? (
+          isAuthenticated && organizations.length > 0 ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  className="flex w-full items-center gap-2 rounded-md border border-sidebar-border bg-background/80 px-2.5 py-1.5 text-left text-xs transition-colors hover:bg-sidebar-accent"
+                >
+                  <Avatar className="size-5 shrink-0 rounded">
+                    <AvatarFallback className="rounded bg-muted text-[10px] font-semibold">
+                      {getInitials(activeOrganization?.name, "OR")}
+                    </AvatarFallback>
+                  </Avatar>
+                  <span className="min-w-0 flex-1 truncate font-medium text-sidebar-foreground">
+                    {activeOrganization?.name || "Select organization"}
+                  </span>
+                  <ChevronsUpDown className="size-3.5 shrink-0 text-muted-foreground" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="w-60">
+                <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">
+                  Organizations
+                </DropdownMenuLabel>
+                {organizations.map((org) => (
+                  <DropdownMenuItem
+                    key={org.id}
+                    onSelect={() => switchOrganization(org.id)}
+                    className="justify-between gap-2"
+                  >
+                    <span className="truncate">{org.name}</span>
+                    {org.id === activeOrganization?.id ? (
+                      <Check className="size-3.5 shrink-0" />
+                    ) : null}
+                  </DropdownMenuItem>
+                ))}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem asChild>
+                  <Link href="/settings">
+                    <Settings className="size-4" />
+                    Organization settings
+                  </Link>
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : (
+            <Link
+              href="/login"
+              className="flex w-full items-center gap-2 rounded-md border border-sidebar-border bg-background/70 px-2.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground"
+            >
+              <Building2 className="size-3.5 shrink-0" strokeWidth={1.75} />
+              <span className="truncate">Sign in to workspace</span>
+            </Link>
+          )
+        ) : null}
+      </SidebarHeader>
+
+      <SidebarContent>
+        {/* Studio Admin Quick Create + Inbox row */}
+        <SidebarGroup className="pb-1">
+          <SidebarGroupContent className="flex flex-col gap-2">
+            <SidebarMenu>
+              <SidebarMenuItem className="flex items-center gap-2">
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <SidebarMenuButton
+                      tooltip="Quick Create"
+                      className="min-w-8 bg-primary text-primary-foreground duration-150 hover:bg-primary/90 hover:text-primary-foreground active:bg-primary/90 active:text-primary-foreground"
+                    >
+                      <PlusCircle className="size-[18px]" strokeWidth={1.75} />
+                      <span>Quick Create</span>
+                    </SidebarMenuButton>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent side="right" align="start" sideOffset={8} className="w-52">
+                    <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">
+                      Create New
+                    </DropdownMenuLabel>
+                    <DropdownMenuItem onSelect={() => router.push("/contracts?new=1")}>
+                      <FilePlus2 className="size-4" />
+                      New Contract
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => router.push("/counterparties?new=1")}>
+                      <Building2 className="size-4" />
+                      New Counterparty
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => router.push("/documents")}>
+                      <FolderUp className="size-4" />
+                      Upload Document
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => router.push("/signatures")}>
+                      <PenLine className="size-4" />
+                      Signature Envelope
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+
+                <Button
+                  asChild
+                  size="icon"
+                  variant="outline"
+                  className="size-8 shrink-0 group-data-[collapsible=icon]:hidden"
+                  aria-label="Approvals Inbox"
+                  title="Approvals Inbox"
+                >
+                  <Link href="/approvals">
+                    <DOMAIN_ICONS.approvals className="size-4" strokeWidth={1.75} />
+                  </Link>
+                </Button>
+              </SidebarMenuItem>
+            </SidebarMenu>
+          </SidebarGroupContent>
+        </SidebarGroup>
+
+        {/* Navigation Groups */}
+        {APP_NAV_GROUPS.map((group) => (
+          <SidebarGroup key={group.label} className="py-1">
+            <SidebarGroupLabel className="h-6.5 group-data-[collapsible=icon]:pointer-events-none">
+              {group.label}
+            </SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu className="gap-0.5">
                 {group.items.map((item) => {
-                  const Icon = item.icon;
+                  const Icon = DOMAIN_ICONS[item.iconKey] || FileText;
                   const active =
                     pathname === item.href || pathname?.startsWith(`${item.href}/`);
                   return (
-                    <li key={item.href}>
-                      <Link
-                        href={item.href}
-                        title={collapsed ? item.label : undefined}
-                        className={cn(
-                          "flex items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm transition-colors",
-                          active
-                            ? "bg-[var(--bg-surface)] font-medium text-[var(--text-primary)] shadow-[inset_2px_0_0_var(--accent-primary)]"
-                            : "text-[var(--text-secondary)] hover:bg-[var(--bg-surface-hover)] hover:text-[var(--text-primary)]",
-                          collapsed && "justify-center px-0"
-                        )}
+                    <SidebarMenuItem key={item.href}>
+                      <SidebarMenuButton
+                        asChild
+                        isActive={active}
+                        tooltip={item.label}
+                        className="h-8"
                       >
-                        <Icon className="h-4 w-4 shrink-0" />
-                        {!collapsed ? (
-                          <span className="truncate">{item.label}</span>
-                        ) : null}
-                      </Link>
-                    </li>
+                        <Link href={item.href}>
+                          <Icon className="size-[17px]" strokeWidth={1.75} />
+                          <span>{item.label}</span>
+                        </Link>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
                   );
                 })}
-              </ul>
-            </div>
-          ))}
-        </nav>
-      </aside>
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        ))}
+      </SidebarContent>
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex h-13 items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-5">
-          <div className="flex items-center gap-3">
-            {isAuthenticated && organizations.length > 0 ? (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="outline" size="sm" className="gap-1.5">
-                    <Building2 className="h-3.5 w-3.5 text-[var(--text-muted)]" />
-                    <span className="max-w-44 truncate">
-                      {activeOrganization?.name || "Select Workspace"}
-                    </span>
-                    <ChevronDown className="h-3.5 w-3.5 text-[var(--text-muted)]" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start">
-                  <DropdownMenuLabel>Workspaces</DropdownMenuLabel>
-                  {organizations.map((org) => (
-                    <DropdownMenuItem
-                      key={org.id}
-                      onSelect={() => switchOrganization(org.id)}
-                      className="justify-between gap-4"
-                    >
-                      <span className="truncate">{org.name}</span>
-                      {org.id === activeOrganization?.id ? (
-                        <Check className="h-3.5 w-3.5 text-[var(--accent-primary)]" />
-                      ) : null}
-                    </DropdownMenuItem>
-                  ))}
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem asChild>
-                    <Link href="/settings?tab=organization">
-                      Workspace Settings & New Org
-                    </Link>
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            ) : (
-              <Link
-                href="/login"
-                className="rounded border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] px-2.5 py-1 text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-              >
-                Sign in to select workspace
-              </Link>
-            )}
-          </div>
-
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={openPalette}
-              className="hidden sm:inline-flex text-[var(--text-secondary)] font-normal"
-            >
-              <Search className="h-3.5 w-3.5 text-[var(--text-muted)]" />
-              <span>Search or jump...</span>
-              <kbd className="ml-2 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] px-1.5 py-0.5 font-mono-meta text-[10px] text-[var(--text-muted)]">
-                Ctrl+K
-              </kbd>
-            </Button>
-
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={toggleTheme}
-              aria-label="Toggle color theme"
-              title="Toggle light/dark theme"
-            >
-              {theme === "dark" ? (
-                <Sun className="h-4 w-4" />
-              ) : (
-                <Moon className="h-4 w-4" />
-              )}
-            </Button>
-
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label="Notifications"
-              title="Notifications"
-              onClick={() => router.push("/renewals")}
-            >
-              <Bell className="h-4 w-4" />
-            </Button>
-
+      {/* Studio Admin NavUser Footer */}
+      <SidebarFooter>
+        <SidebarMenu>
+          <SidebarMenuItem>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="secondary" size="sm">
-                  {isAuthenticated ? user?.full_name?.split(" ")[0] || "Account" : "Account"}
-                </Button>
+                <SidebarMenuButton
+                  size="lg"
+                  className="data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground"
+                >
+                  <Avatar className="size-8 rounded-lg">
+                    <AvatarFallback className="rounded-lg bg-muted text-xs font-medium">
+                      {getInitials(user?.full_name, "CL")}
+                    </AvatarFallback>
+                  </Avatar>
+                  <div className="grid flex-1 text-left text-sm leading-tight">
+                    <span className="truncate font-medium">
+                      {isAuthenticated ? user?.full_name || "Account" : "Guest"}
+                    </span>
+                    <span className="truncate text-xs text-muted-foreground">
+                      {isAuthenticated ? user?.email : "Not signed in"}
+                    </span>
+                  </div>
+                  <EllipsisVertical className="ml-auto size-4" strokeWidth={1.75} />
+                </SidebarMenuButton>
               </DropdownMenuTrigger>
-              <DropdownMenuContent>
+              <DropdownMenuContent
+                className="w-(--radix-dropdown-menu-trigger-width) min-w-56 rounded-lg"
+                side={isMobile ? "bottom" : "right"}
+                align="end"
+                sideOffset={4}
+              >
                 {isAuthenticated ? (
                   <>
-                    <DropdownMenuLabel className="font-normal">
-                      <div className="text-xs font-medium text-[var(--text-primary)]">
-                        {user?.full_name}
-                      </div>
-                      <div className="text-[11px] text-[var(--text-muted)] truncate max-w-44">
-                        {user?.email}
+                    <DropdownMenuLabel className="p-0 font-normal">
+                      <div className="flex items-center gap-2 px-1.5 py-1.5 text-left text-sm">
+                        <Avatar className="size-8 rounded-lg">
+                          <AvatarFallback className="rounded-lg bg-muted text-xs font-medium">
+                            {getInitials(user?.full_name, "CL")}
+                          </AvatarFallback>
+                        </Avatar>
+                        <div className="grid flex-1 text-left text-sm leading-tight">
+                          <span className="truncate font-medium">{user?.full_name}</span>
+                          <span className="truncate text-xs text-muted-foreground">
+                            {user?.email}
+                          </span>
+                        </div>
                       </div>
                     </DropdownMenuLabel>
                     <DropdownMenuSeparator />
-                    <DropdownMenuItem asChild>
-                      <Link href="/settings">
-                        <ShieldCheck className="mr-2 h-3.5 w-3.5" />
-                        Security, MFA & Settings
-                      </Link>
-                    </DropdownMenuItem>
-                    <DropdownMenuItem asChild>
-                      <Link href="/">Public Landing (SEO)</Link>
-                    </DropdownMenuItem>
+                    <DropdownMenuGroup>
+                      <DropdownMenuItem asChild>
+                        <Link href="/settings">
+                          <ShieldCheck className="size-4" />
+                          Account & Settings
+                        </Link>
+                      </DropdownMenuItem>
+                      <DropdownMenuItem asChild>
+                        <Link href="/renewals">
+                          <Bell className="size-4" />
+                          Notifications
+                        </Link>
+                      </DropdownMenuItem>
+                    </DropdownMenuGroup>
                     <DropdownMenuSeparator />
                     <DropdownMenuItem
+                      variant="destructive"
                       onSelect={async () => {
                         await logout();
                         router.push("/login");
                       }}
                     >
-                      <LogOut className="mr-2 h-3.5 w-3.5" />
+                      <LogOut className="size-4" />
                       Sign out
                     </DropdownMenuItem>
                   </>
                 ) : (
                   <>
                     <DropdownMenuItem asChild>
-                      <Link href="/login">Sign In</Link>
+                      <Link href="/login">Sign in</Link>
                     </DropdownMenuItem>
                     <DropdownMenuItem asChild>
-                      <Link href="/register">Create Account</Link>
-                    </DropdownMenuItem>
-                    <DropdownMenuItem asChild>
-                      <Link href="/">Public Landing (SEO)</Link>
+                      <Link href="/register">Create account</Link>
                     </DropdownMenuItem>
                   </>
                 )}
               </DropdownMenuContent>
             </DropdownMenu>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarFooter>
+    </Sidebar>
+  );
+}
+
+/**
+ * Application shell recreated from Studio Admin (MIT License) layout.tsx & header.
+ */
+export function AppShell({ children }) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const { open: openPalette } = useCommandPalette();
+  const { theme, toggleTheme } = useTheme();
+  const { sidebarVariant, sidebarCollapsible } = usePreferences();
+  const { isAuthenticated, activeOrganizationId } = useAuth();
+
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [notificationsData, setNotificationsData] = useState({
+    items: [],
+    unread_count: 0,
+  });
+
+  useEffect(() => {
+    if (!isAuthenticated || !activeOrganizationId) return;
+    let active = true;
+    apiRequest("/notifications?limit=6")
+      .then((res) => {
+        if (active && res) {
+          setNotificationsData({
+            items: res.items || [],
+            unread_count: res.unread_count || 0,
+          });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated, activeOrganizationId, pathname]);
+
+  async function handleMarkAllRead() {
+    try {
+      await apiRequest("/notifications/read-all", { method: "POST" });
+      setNotificationsData((prev) => ({
+        items: prev.items.map((n) => ({ ...n, is_read: true })),
+        unread_count: 0,
+      }));
+    } catch {}
+  }
+
+  return (
+    <SidebarProvider
+      defaultOpen
+      style={{
+        "--sidebar-width": "calc(var(--spacing) * 64)",
+      }}
+    >
+      <ClausenSidebar
+        variant={sidebarVariant}
+        collapsible={sidebarCollapsible}
+      />
+      <SidebarInset
+        className={cn(
+          "[html[data-content-layout=centered]_&>*]:mx-auto",
+          "[html[data-content-layout=centered]_&>*]:w-full",
+          "[html[data-content-layout=centered]_&>*]:max-w-screen-2xl",
+          "peer-data-[variant=inset]:border",
+          "min-w-0 overflow-x-clip"
+        )}
+      >
+        <header
+          className={cn(
+            "flex h-12 shrink-0 items-center gap-2 border-b transition-[width,height] ease-linear group-has-data-[collapsible=icon]/sidebar-wrapper:h-12",
+            "[html[data-navbar-style=sticky]_&]:sticky [html[data-navbar-style=sticky]_&]:top-0 [html[data-navbar-style=sticky]_&]:z-40 [html[data-navbar-style=sticky]_&]:overflow-hidden [html[data-navbar-style=sticky]_&]:rounded-t-[inherit] [html[data-navbar-style=sticky]_&]:bg-background/80 [html[data-navbar-style=sticky]_&]:backdrop-blur-md"
+          )}
+        >
+          <div className="flex w-full items-center justify-between px-4 lg:px-6">
+            <div className="flex items-center gap-1 lg:gap-2">
+              <SidebarTrigger
+                className="-ml-1"
+                aria-label="Collapse sidebar"
+              />
+              <Separator
+                orientation="vertical"
+                className="mx-2 data-[orientation=vertical]:h-4 data-[orientation=vertical]:self-center"
+              />
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={openPalette}
+                aria-label="Search workspace"
+                className="h-8 gap-2 px-2 font-normal text-muted-foreground hover:text-foreground"
+              >
+                <Search className="size-4" strokeWidth={1.75} />
+                <span className="hidden sm:inline">Search</span>
+                <Kbd className="hidden sm:inline-flex">Ctrl K</Kbd>
+              </Button>
+            </div>
+
+            <div className="flex items-center gap-1">
+              {/* Notifications */}
+              <Popover open={notificationsOpen} onOpenChange={setNotificationsOpen}>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="Notifications"
+                    className="relative"
+                  >
+                    <Bell className="size-4" strokeWidth={1.75} />
+                    {notificationsData.unread_count > 0 ? (
+                      <span className="absolute right-1.5 top-1.5 size-1.5 rounded-full bg-primary ring-2 ring-background" />
+                    ) : null}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent align="end" className="w-80 p-0">
+                  <div className="flex items-center justify-between border-b px-3.5 py-2.5">
+                    <span className="text-xs font-medium">
+                      Notifications ({notificationsData.unread_count})
+                    </span>
+                    {notificationsData.unread_count > 0 ? (
+                      <button
+                        type="button"
+                        onClick={handleMarkAllRead}
+                        className="inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground hover:text-foreground"
+                      >
+                        <CheckCheck className="size-3.5" />
+                        Mark all read
+                      </button>
+                    ) : null}
+                  </div>
+                  <div className="max-h-64 overflow-y-auto divide-y">
+                    {notificationsData.items.length === 0 ? (
+                      <div className="px-4 py-8 text-center text-xs text-muted-foreground">
+                        You are all caught up.
+                      </div>
+                    ) : (
+                      notificationsData.items.map((n) => (
+                        <button
+                          key={n.id}
+                          type="button"
+                          onClick={() => {
+                            setNotificationsOpen(false);
+                            router.push("/renewals");
+                          }}
+                          className="flex w-full flex-col items-start gap-0.5 px-3.5 py-2.5 text-left transition-colors hover:bg-muted/50"
+                        >
+                          <div className="flex w-full items-center justify-between gap-2">
+                            <span className="truncate text-xs font-medium">{n.title}</span>
+                            {!n.is_read ? (
+                              <span className="size-1.5 shrink-0 rounded-full bg-primary" />
+                            ) : null}
+                          </div>
+                          {n.body ? (
+                            <span className="line-clamp-2 text-[11px] text-muted-foreground">
+                              {n.body}
+                            </span>
+                          ) : null}
+                        </button>
+                      ))
+                    )}
+                  </div>
+                  <div className="border-t p-1.5">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="w-full justify-start text-xs"
+                      onClick={() => {
+                        setNotificationsOpen(false);
+                        router.push("/renewals");
+                      }}
+                    >
+                      <CalendarClock className="size-4 text-muted-foreground" />
+                      View renewals & alerts
+                    </Button>
+                  </div>
+                </PopoverContent>
+              </Popover>
+
+              <LayoutControls />
+
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                onClick={toggleTheme}
+                aria-label="Toggle color theme"
+                title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+              >
+                {theme === "dark" ? (
+                  <Sun className="size-4" strokeWidth={1.75} />
+                ) : (
+                  <Moon className="size-4" strokeWidth={1.75} />
+                )}
+              </Button>
+            </div>
           </div>
         </header>
 
-        <main className="flex-1 p-6">{children}</main>
-      </div>
-    </div>
+        <main className="min-h-0 min-w-0 flex-1 overflow-x-hidden p-4 md:p-6">
+          {children}
+        </main>
+      </SidebarInset>
+    </SidebarProvider>
   );
 }

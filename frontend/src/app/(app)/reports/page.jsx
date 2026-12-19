@@ -3,12 +3,16 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, FileSpreadsheet, Filter, Shield, Trash2 } from "lucide-react";
-import { Badge } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
-import { DataTable } from "@/components/ui/DataTable";
-import { Input } from "@/components/ui/Input";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/Tabs";
-import { useToast } from "@/components/ui/Toast";
+import { DataTable } from "@/components/data-table";
+import { FormField } from "@/components/form-field";
+import { PageHeader } from "@/components/page-header";
+import { StatusBadge } from "@/components/status-badge";
+import { useToast } from "@/components/toast-provider";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/context/AuthContext";
 import { apiRequest } from "@/services/apiClient";
 
@@ -92,93 +96,98 @@ export default function ReportsPage() {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="border-b border-[var(--border-subtle)] pb-4">
-        <p className="font-mono-meta text-xs uppercase tracking-wider text-[var(--text-muted)]">
-          Reporting & Compliance
-        </p>
-        <h1 className="mt-1 text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
-          Exports, Saved Views & Audit Logs
-        </h1>
-        <p className="mt-1 text-sm text-[var(--text-secondary)]">
-          Generate CSV/PDF portfolio reports and inspect the immutable append-only audit trail.
-        </p>
-      </div>
+    <div className="w-full space-y-6">
+      <PageHeader
+        eyebrow="Reporting & Compliance"
+        title="Exports, Saved Views & Audit Logs"
+        description="Generate CSV and PDF portfolio reports and inspect the immutable append-only audit trail."
+      />
 
       <Tabs defaultValue="exports">
-        <TabsList>
-          <TabsTrigger value="exports">
-            <FileSpreadsheet className="mr-1.5 h-3.5 w-3.5" />
-            Report Exports
-          </TabsTrigger>
-          <TabsTrigger value="filters">
-            <Filter className="mr-1.5 h-3.5 w-3.5" />
-            Saved Filters
-          </TabsTrigger>
-          <TabsTrigger value="audit">
-            <Shield className="mr-1.5 h-3.5 w-3.5" />
-            Audit Trail
-          </TabsTrigger>
-        </TabsList>
+        <div className="border-b border-border">
+          <TabsList variant="line" className="h-10">
+            <TabsTrigger value="exports">
+              <FileSpreadsheet className="size-3.5" />
+              Report Exports
+            </TabsTrigger>
+            <TabsTrigger value="filters">
+              <Filter className="size-3.5" />
+              Saved Filters
+            </TabsTrigger>
+            <TabsTrigger value="audit">
+              <Shield className="size-3.5" />
+              Audit Trail
+            </TabsTrigger>
+          </TabsList>
+        </div>
 
         <TabsContent value="exports" className="mt-4 space-y-5">
-          <form
-            onSubmit={handleGenerateExport}
-            className="grid gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:grid-cols-3"
-          >
-            <div>
-              <label className="mb-1 block text-xs text-[var(--text-muted)]">Dataset</label>
-              <select
-                value={reportType}
-                onChange={(e) => setReportType(e.target.value)}
-                className="h-9 w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-sm"
-              >
-                <option value="contracts_portfolio">Contracts Portfolio</option>
-                <option value="obligations_tracker">Obligations Tracker</option>
-                <option value="audit_summary">Audit Events Summary</option>
-              </select>
-            </div>
-            <div>
-              <label className="mb-1 block text-xs text-[var(--text-muted)]">Format</label>
-              <select
-                value={exportFormat}
-                onChange={(e) => setExportFormat(e.target.value)}
-                className="h-9 w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-sm"
-              >
-                <option value="csv">CSV Spreadsheet</option>
-                <option value="pdf">PDF Summary</option>
-              </select>
-            </div>
-            <div className="flex items-end">
-              <Button type="submit" className="w-full">
-                Generate Report
-              </Button>
-            </div>
-          </form>
+          <Card className="py-5 shadow-[var(--shadow-sm)]">
+            <CardContent className="px-5">
+              <form onSubmit={handleGenerateExport} className="grid gap-4 sm:grid-cols-3">
+                <FormField label="Dataset" htmlFor="report-dataset">
+                  <NativeSelect
+                    id="report-dataset"
+                    className="w-full"
+                    value={reportType}
+                    onChange={(e) => setReportType(e.target.value)}
+                  >
+                    <NativeSelectOption value="contracts_portfolio">
+                      Contracts Portfolio
+                    </NativeSelectOption>
+                    <NativeSelectOption value="obligations_tracker">
+                      Obligations Tracker
+                    </NativeSelectOption>
+                    <NativeSelectOption value="audit_summary">
+                      Audit Events Summary
+                    </NativeSelectOption>
+                  </NativeSelect>
+                </FormField>
+                <FormField label="Format" htmlFor="report-format">
+                  <NativeSelect
+                    id="report-format"
+                    className="w-full"
+                    value={exportFormat}
+                    onChange={(e) => setExportFormat(e.target.value)}
+                  >
+                    <NativeSelectOption value="csv">CSV Spreadsheet</NativeSelectOption>
+                    <NativeSelectOption value="pdf">PDF Summary</NativeSelectOption>
+                  </NativeSelect>
+                </FormField>
+                <div className="flex items-end">
+                  <Button type="submit" className="w-full">
+                    Generate Report
+                  </Button>
+                </div>
+              </form>
+            </CardContent>
+          </Card>
 
           <DataTable
+            paginated
+            pageSize={15}
             columns={[
               { key: "report_type", header: "Report", cellClassName: "font-mono-meta text-xs" },
               {
                 key: "export_format",
                 header: "Format",
-                render: (r) => <Badge tone="neutral">{r.export_format.toUpperCase()}</Badge>,
+                render: (r) => (
+                  <StatusBadge tone="neutral">{r.export_format.toUpperCase()}</StatusBadge>
+                ),
               },
               { key: "created_at", header: "Generated", cellClassName: "font-mono-meta text-xs" },
               {
                 key: "download",
                 header: "File",
+                align: "right",
                 render: (r) =>
                   r.download_url ? (
-                    <a
-                      href={r.download_url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1 text-xs font-medium text-[var(--accent-primary)] hover:underline"
-                    >
-                      <Download className="h-3.5 w-3.5" />
-                      Download
-                    </a>
+                    <Button asChild variant="ghost" size="xs">
+                      <a href={r.download_url} target="_blank" rel="noreferrer">
+                        <Download className="size-3.5" />
+                        Download
+                      </a>
+                    </Button>
                   ) : (
                     "—"
                   ),
@@ -190,23 +199,24 @@ export default function ReportsPage() {
         </TabsContent>
 
         <TabsContent value="filters" className="mt-4 space-y-5">
-          <form
-            onSubmit={handleCreateFilter}
-            className="grid gap-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:grid-cols-3"
-          >
-            <Input
-              value={filterName}
-              onChange={(e) => setFilterName(e.target.value)}
-              placeholder="View name (e.g. High-Value MSAs)"
-              required
-            />
-            <Input
-              value={filterQuery}
-              onChange={(e) => setFilterQuery(e.target.value)}
-              placeholder="Search keyword criteria"
-            />
-            <Button type="submit">Save Shared Filter</Button>
-          </form>
+          <Card className="py-5 shadow-[var(--shadow-sm)]">
+            <CardContent className="px-5">
+              <form onSubmit={handleCreateFilter} className="grid gap-3 sm:grid-cols-3">
+                <Input
+                  value={filterName}
+                  onChange={(e) => setFilterName(e.target.value)}
+                  placeholder="View name (e.g. High-Value MSAs)"
+                  required
+                />
+                <Input
+                  value={filterQuery}
+                  onChange={(e) => setFilterQuery(e.target.value)}
+                  placeholder="Search keyword criteria"
+                />
+                <Button type="submit">Save Shared Filter</Button>
+              </form>
+            </CardContent>
+          </Card>
 
           <DataTable
             columns={[
@@ -214,19 +224,25 @@ export default function ReportsPage() {
               { key: "entity_type", header: "Scope" },
               {
                 key: "filter_definition",
-                header: "Definition",
+                header: "Criteria",
                 render: (f) => (
-                  <code className="font-mono-meta text-xs">
-                    {JSON.stringify(f.filter_definition)}
-                  </code>
+                  <span className="font-mono-meta text-xs text-muted-foreground">
+                    {f.filter_definition?.q || "All records"}
+                  </span>
                 ),
               },
               {
                 key: "actions",
-                header: "Actions",
+                header: "",
+                align: "right",
                 render: (f) => (
-                  <Button size="sm" variant="ghost" onClick={() => handleDeleteFilter(f.id)}>
-                    <Trash2 className="h-3.5 w-3.5 text-rose-500" />
+                  <Button
+                    size="icon-xs"
+                    variant="ghost"
+                    aria-label="Delete saved filter"
+                    onClick={() => handleDeleteFilter(f.id)}
+                  >
+                    <Trash2 className="size-3.5 text-destructive" />
                   </Button>
                 ),
               },
@@ -237,21 +253,32 @@ export default function ReportsPage() {
         </TabsContent>
 
         <TabsContent value="audit" className="mt-4 space-y-4">
-          <div className="flex items-center gap-2">
-            <Input
-              value={auditActionFilter}
-              onChange={(e) => setAuditActionFilter(e.target.value)}
-              placeholder="Filter by action (e.g. contract.created, auth.login)..."
-              className="max-w-sm"
-            />
-          </div>
-
           <DataTable
+            paginated
+            pageSize={20}
+            toolbarLeft={
+              <Input
+                value={auditActionFilter}
+                onChange={(e) => setAuditActionFilter(e.target.value)}
+                placeholder="Filter by action (e.g. contract.created)..."
+                className="h-8 max-w-sm text-xs"
+              />
+            }
             columns={[
-              { key: "action", header: "Action", cellClassName: "font-mono-meta text-xs" },
-              { key: "resource_type", header: "Resource" },
-              { key: "actor_type", header: "Actor" },
-              { key: "created_at", header: "Timestamp", cellClassName: "font-mono-meta text-xs" },
+              {
+                key: "action",
+                header: "Action",
+                sortable: true,
+                cellClassName: "font-mono-meta text-xs",
+              },
+              { key: "resource_type", header: "Resource", sortable: true },
+              { key: "actor_type", header: "Actor", sortable: true },
+              {
+                key: "created_at",
+                header: "Timestamp",
+                sortable: true,
+                cellClassName: "font-mono-meta text-xs",
+              },
             ]}
             rows={auditLogsQuery.data?.items || []}
             emptyTitle="No matching audit events"

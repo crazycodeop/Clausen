@@ -2,12 +2,17 @@
 
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, CheckCircle2, FileSignature, Send, ShieldAlert, XCircle } from "lucide-react";
-import { Badge, StatusPill } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
-import { DataTable } from "@/components/ui/DataTable";
-import { Input } from "@/components/ui/Input";
-import { useToast } from "@/components/ui/Toast";
+import { AlertTriangle, CheckCircle2, PenLine, Send, ShieldAlert, XCircle } from "lucide-react";
+import { DataTable } from "@/components/data-table";
+import { FormField } from "@/components/form-field";
+import { PageHeader } from "@/components/page-header";
+import { StatusBadge, StatusPill } from "@/components/status-badge";
+import { useToast } from "@/components/toast-provider";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Separator } from "@/components/ui/separator";
 import { useAuth } from "@/context/AuthContext";
 import { apiRequest } from "@/services/apiClient";
 
@@ -136,173 +141,192 @@ export default function SignaturesPage() {
 
   const versionOptions = (contractDocsQuery.data?.items || [])
     .filter((d) => d.current_version_id)
-    .map((d) => ({ id: d.current_version_id, label: `${d.title} (v${d.current_version_number})` }));
+    .map((d) => ({
+      id: d.current_version_id,
+      label: `${d.title} (v${d.current_version_number})`,
+    }));
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--border-subtle)] pb-4">
-        <div>
-          <p className="font-mono-meta text-xs uppercase tracking-wider text-[var(--text-muted)]">
-            Digital Execution
-          </p>
-          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
-            Signature Envelopes
-          </h1>
-          <p className="mt-1 text-sm text-[var(--text-secondary)]">
-            Route contracts for sequential or parallel execution with signed PDF & certificate archival.
-          </p>
-        </div>
-        <Badge tone="warning">
-          <AlertTriangle className="mr-1 h-3.5 w-3.5" />
-          Sandbox envelopes display non-binding legal disclaimers
-        </Badge>
-      </div>
+    <div className="w-full space-y-6">
+      <PageHeader
+        eyebrow="Digital Execution"
+        title="Signature Envelopes"
+        description="Route contracts for sequential or parallel execution with signed PDF and completion certificate archival."
+        actions={
+          <StatusBadge tone="warning" className="h-6 px-2.5">
+            <AlertTriangle className="size-3" />
+            Sandbox envelopes display non-binding legal disclaimers
+          </StatusBadge>
+        }
+      />
 
-      <div className="grid gap-6 lg:grid-cols-3">
-        <form
-          onSubmit={handleSendRequest}
-          className="space-y-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 lg:col-span-2"
-        >
-          <div className="flex items-center gap-2 text-sm font-semibold">
-            <FileSignature className="h-4 w-4 text-[var(--accent-primary)]" />
-            Send Signature Request
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-xs text-[var(--text-muted)]">Contract</label>
-              <select
-                value={contractId}
-                onChange={(e) => {
-                  setContractId(e.target.value);
-                  setDocumentVersionId("");
-                }}
-                className="h-9 w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-sm"
-                required
-              >
-                <option value="">Select contract...</option>
-                {(contractsQuery.data?.items || []).map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.contract_number} — {c.title}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="mb-1 block text-xs text-[var(--text-muted)]">Document Version</label>
-              <select
-                value={documentVersionId}
-                onChange={(e) => setDocumentVersionId(e.target.value)}
-                className="h-9 w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-sm"
-                required
-              >
-                <option value="">Select uploaded document...</option>
-                {versionOptions.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="mb-1 block text-xs text-[var(--text-muted)]">Envelope Title</label>
-              <Input
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="MSA Execution Copy"
-                required
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs text-[var(--text-muted)]">Signing Order</label>
-              <select
-                value={signingOrder}
-                onChange={(e) => setSigningOrder(e.target.value)}
-                className="h-9 w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-sm"
-              >
-                <option value="sequential">Sequential</option>
-                <option value="parallel">Parallel</option>
-              </select>
-            </div>
-            <div>
-              <label className="mb-1 block text-xs text-[var(--text-muted)]">Primary Signer Name</label>
-              <Input
-                value={signerName}
-                onChange={(e) => setSignerName(e.target.value)}
-                placeholder="Jordan Counsel"
-                required
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs text-[var(--text-muted)]">Primary Signer Email</label>
-              <Input
-                type="email"
-                value={signerEmail}
-                onChange={(e) => setSignerEmail(e.target.value)}
-                placeholder="jordan@counterparty.com"
-                required
-              />
-            </div>
-          </div>
-          <Button type="submit">
-            <Send className="mr-1.5 h-3.5 w-3.5" />
-            Dispatch Envelope
-          </Button>
-        </form>
-
-        <form
-          onSubmit={handleAddProvider}
-          className="space-y-3 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4"
-        >
-          <div className="text-sm font-semibold">Signature Providers</div>
-          <div>
-            <label className="mb-1 block text-xs text-[var(--text-muted)]">Adapter</label>
-            <select
-              value={providerCode}
-              onChange={(e) => setProviderCode(e.target.value)}
-              className="h-9 w-full rounded-md border border-[var(--border-subtle)] bg-[var(--bg-canvas)] px-2.5 text-sm"
-            >
-              <option value="sandbox">Sandbox (Built-in Test)</option>
-              <option value="docusign">DocuSign</option>
-              <option value="leegality">Leegality (India Aadhaar)</option>
-              <option value="digio">Digio</option>
-              <option value="emudhra">eMudhra</option>
-            </select>
-          </div>
-          <div>
-            <label className="mb-1 block text-xs text-[var(--text-muted)]">Display Name</label>
-            <Input
-              value={providerName}
-              onChange={(e) => setProviderName(e.target.value)}
-              required
-            />
-          </div>
-          <Button type="submit" variant="secondary" className="w-full">
-            Save Default Provider
-          </Button>
-          <div className="pt-2 space-y-1">
-            {(providersQuery.data || []).map((p) => (
-              <div key={p.id} className="flex items-center justify-between text-xs">
-                <span>{p.display_name}</span>
-                <Badge tone={p.environment === "sandbox" ? "warning" : "info"}>
-                  {p.provider_code}
-                </Badge>
+      <div className="grid gap-6 xl:grid-cols-3 xl:items-start">
+        <Card className="gap-4 py-5 shadow-[var(--shadow-sm)] xl:col-span-2">
+          <CardHeader className="px-5 pb-0">
+            <CardTitle className="flex items-center gap-2 text-sm font-semibold text-foreground">
+              <PenLine className="size-4 text-primary" strokeWidth={1.75} />
+              Send Signature Request
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="px-5">
+            <form onSubmit={handleSendRequest} className="space-y-4">
+              <div className="grid gap-3.5 sm:grid-cols-2">
+                <FormField label="Contract" htmlFor="sig-contract" required>
+                  <NativeSelect
+                    id="sig-contract"
+                    className="w-full"
+                    value={contractId}
+                    onChange={(e) => {
+                      setContractId(e.target.value);
+                      setDocumentVersionId("");
+                    }}
+                    required
+                  >
+                    <NativeSelectOption value="">Select contract...</NativeSelectOption>
+                    {(contractsQuery.data?.items || []).map((c) => (
+                      <NativeSelectOption key={c.id} value={c.id}>
+                        {c.contract_number} — {c.title}
+                      </NativeSelectOption>
+                    ))}
+                  </NativeSelect>
+                </FormField>
+                <FormField label="Document Version" htmlFor="sig-doc" required>
+                  <NativeSelect
+                    id="sig-doc"
+                    className="w-full"
+                    value={documentVersionId}
+                    onChange={(e) => setDocumentVersionId(e.target.value)}
+                    required
+                  >
+                    <NativeSelectOption value="">
+                      Select uploaded document...
+                    </NativeSelectOption>
+                    {versionOptions.map((v) => (
+                      <NativeSelectOption key={v.id} value={v.id}>
+                        {v.label}
+                      </NativeSelectOption>
+                    ))}
+                  </NativeSelect>
+                </FormField>
+                <FormField label="Envelope Title" htmlFor="sig-title" required>
+                  <Input
+                    id="sig-title"
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    placeholder="MSA Execution Copy"
+                    required
+                  />
+                </FormField>
+                <FormField label="Signing Order" htmlFor="sig-order">
+                  <NativeSelect
+                    id="sig-order"
+                    className="w-full"
+                    value={signingOrder}
+                    onChange={(e) => setSigningOrder(e.target.value)}
+                  >
+                    <NativeSelectOption value="sequential">Sequential</NativeSelectOption>
+                    <NativeSelectOption value="parallel">Parallel</NativeSelectOption>
+                  </NativeSelect>
+                </FormField>
+                <FormField label="Primary Signer Name" htmlFor="sig-name" required>
+                  <Input
+                    id="sig-name"
+                    value={signerName}
+                    onChange={(e) => setSignerName(e.target.value)}
+                    placeholder="Jordan Counsel"
+                    required
+                  />
+                </FormField>
+                <FormField label="Primary Signer Email" htmlFor="sig-email" required>
+                  <Input
+                    id="sig-email"
+                    type="email"
+                    value={signerEmail}
+                    onChange={(e) => setSignerEmail(e.target.value)}
+                    placeholder="jordan@counterparty.com"
+                    required
+                  />
+                </FormField>
               </div>
-            ))}
-          </div>
-        </form>
+              <Button type="submit" size="sm">
+                <Send className="size-3.5" />
+                Dispatch Envelope
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
+
+        <Card className="gap-4 py-5 shadow-[var(--shadow-sm)]">
+          <CardHeader className="px-5 pb-0">
+            <CardTitle className="text-sm font-semibold text-foreground">
+              Signature Providers
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4 px-5">
+            <form onSubmit={handleAddProvider} className="space-y-3.5">
+              <FormField label="Provider" htmlFor="sig-provider">
+                <NativeSelect
+                  id="sig-provider"
+                  className="w-full"
+                  value={providerCode}
+                  onChange={(e) => setProviderCode(e.target.value)}
+                >
+                  <NativeSelectOption value="sandbox">
+                    Sandbox (Test Mode)
+                  </NativeSelectOption>
+                  <NativeSelectOption value="docusign">DocuSign</NativeSelectOption>
+                  <NativeSelectOption value="leegality">
+                    Leegality (Aadhaar eSign)
+                  </NativeSelectOption>
+                  <NativeSelectOption value="digio">Digio</NativeSelectOption>
+                  <NativeSelectOption value="emudhra">eMudhra</NativeSelectOption>
+                </NativeSelect>
+              </FormField>
+              <FormField label="Display Name" htmlFor="sig-provider-name" required>
+                <Input
+                  id="sig-provider-name"
+                  value={providerName}
+                  onChange={(e) => setProviderName(e.target.value)}
+                  required
+                />
+              </FormField>
+              <Button type="submit" variant="secondary" size="sm" className="w-full">
+                Save Default Provider
+              </Button>
+            </form>
+
+            <Separator />
+
+            <div className="space-y-2">
+              {(providersQuery.data || []).map((p) => (
+                <div key={p.id} className="flex items-center justify-between text-xs">
+                  <span className="font-medium text-foreground">{p.display_name}</span>
+                  <StatusBadge tone={p.environment === "sandbox" ? "warning" : "info"}>
+                    {p.provider_code}
+                  </StatusBadge>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
       </div>
 
       <DataTable
+        searchable
+        searchPlaceholder="Filter signature envelopes..."
+        paginated
+        pageSize={15}
         columns={[
           {
             key: "title",
             header: "Envelope",
+            sortable: true,
             render: (r) => (
               <div>
-                <div className="font-medium text-[var(--text-primary)]">{r.title}</div>
+                <div className="font-medium text-foreground">{r.title}</div>
                 {r.is_sandbox ? (
-                  <div className="mt-1 inline-flex items-center gap-1 rounded bg-amber-500/15 px-1.5 py-0.5 font-mono-meta text-[10px] font-semibold text-amber-700 dark:text-amber-300">
-                    <ShieldAlert className="h-3 w-3" />
+                  <div className="mt-1 inline-flex items-center gap-1 rounded bg-warning-subtle px-1.5 py-0.5 font-mono-meta text-[10px] font-semibold text-warning">
+                    <ShieldAlert className="size-3" />
                     {r.sandbox_disclaimer || "SANDBOX / NON-BINDING TEST SIGNATURE"}
                   </div>
                 ) : null}
@@ -312,6 +336,7 @@ export default function SignaturesPage() {
           {
             key: "status",
             header: "Status",
+            sortable: true,
             render: (r) => (
               <StatusPill
                 status={r.status}
@@ -329,28 +354,27 @@ export default function SignaturesPage() {
             key: "participants",
             header: "Signers",
             render: (r) =>
-              (r.participants || [])
-                .map((p) => `${p.name} (${p.status})`)
-                .join(", "),
+              (r.participants || []).map((p) => `${p.name} (${p.status})`).join(", "),
           },
           {
             key: "actions",
             header: "Actions",
+            align: "right",
             render: (r) => (
-              <div className="flex items-center gap-1.5">
+              <div className="inline-flex items-center justify-end gap-1.5">
                 {r.is_sandbox && r.status !== "completed" && r.status !== "voided" ? (
                   <Button
-                    size="sm"
-                    variant="secondary"
+                    size="xs"
+                    variant="outline"
                     onClick={() => handleSimulateSandboxSign(r)}
                   >
-                    <CheckCircle2 className="mr-1 h-3 w-3 text-emerald-500" />
+                    <CheckCircle2 className="size-3 text-success" />
                     Simulate Complete
                   </Button>
                 ) : null}
                 {r.status !== "completed" && r.status !== "voided" ? (
-                  <Button size="sm" variant="ghost" onClick={() => handleVoidRequest(r.id)}>
-                    <XCircle className="mr-1 h-3 w-3 text-rose-500" />
+                  <Button size="xs" variant="ghost" onClick={() => handleVoidRequest(r.id)}>
+                    <XCircle className="size-3 text-destructive" />
                     Void
                   </Button>
                 ) : null}
@@ -359,7 +383,9 @@ export default function SignaturesPage() {
           },
         ]}
         rows={requestsQuery.data || []}
+        loading={requestsQuery.isLoading}
         emptyTitle="No signature envelopes sent yet"
+        emptyDescription="Select a contract and document above to dispatch your first signature request."
       />
     </div>
   );

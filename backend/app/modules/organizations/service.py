@@ -544,16 +544,16 @@ async def create_invitation(
     await enqueue_and_send_email(
         db,
         recipient_email=normalized_email,
-        subject=f"You have been invited to {ctx.organization.name} on PactForge CLM",
+        subject=f"You have been invited to {ctx.organization.name} on Clausen",
         template_key="org_invitation",
         html_body=(
             f"<p>{ctx.user.full_name} invited you to join <strong>{ctx.organization.name}</strong> "
-            f"on PactForge CLM.</p>"
+            f"on Clausen.</p>"
             f"<p><a href='{invite_url}'>Accept Invitation</a> (valid for 7 days)</p>"
         ),
         text_body=(
             f"{ctx.user.full_name} invited you to join {ctx.organization.name} "
-            f"on PactForge CLM.\n\n"
+            f"on Clausen.\n\n"
             f"Accept invitation:\n{invite_url}\n"
         ),
         organization_id=ctx.organization_id,

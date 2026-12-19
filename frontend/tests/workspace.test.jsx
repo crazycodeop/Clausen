@@ -15,7 +15,7 @@ vi.mock("@/context/CommandPaletteContext", () => ({
   useCommandPalette: () => ({ isOpen: false, open: vi.fn(), close: vi.fn() }),
 }));
 
-vi.mock("@/components/ui/Toast", () => ({
+vi.mock("@/components/toast-provider", () => ({
   useToast: () => ({ notify: vi.fn() }),
 }));
 

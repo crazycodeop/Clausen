@@ -1,12 +1,14 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { CommandPalette } from "@/components/command-palette";
+import { DataTable } from "@/components/data-table";
 import { AppShell } from "@/components/layout/AppShell";
-import { StatusPill } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
-import { CommandPalette } from "@/components/ui/CommandPalette";
-import { DataTable } from "@/components/ui/DataTable";
+import { StatusPill } from "@/components/status-badge";
+import { Button } from "@/components/ui/button";
+import { TooltipProvider } from "@/components/ui/tooltip";
 import { CommandPaletteProvider } from "@/context/CommandPaletteContext";
+import { PreferencesProvider } from "@/context/PreferencesContext";
 import { ThemeProvider } from "@/context/ThemeContext";
 import robots from "@/app/robots";
 import sitemap from "@/app/sitemap";
@@ -80,25 +82,31 @@ describe("Design System & Foundation", () => {
 
   it("toggles AppShell sidebar with collapse button and '[' shortcut", async () => {
     const user = userEvent.setup();
-    render(
+    const { container } = render(
       <ThemeProvider>
-        <CommandPaletteProvider>
-          <AppShell>
-            <div>Workspace Content</div>
-          </AppShell>
-        </CommandPaletteProvider>
+        <PreferencesProvider>
+          <TooltipProvider>
+            <CommandPaletteProvider>
+              <AppShell>
+                <div>Workspace Content</div>
+              </AppShell>
+            </CommandPaletteProvider>
+          </TooltipProvider>
+        </PreferencesProvider>
       </ThemeProvider>
     );
 
-    expect(screen.getByText("PactForge")).toBeInTheDocument();
+    const sidebar = container.querySelector('[data-slot="sidebar"]');
+    expect(sidebar).toHaveAttribute("data-state", "expanded");
+
     const collapseBtn = screen.getByRole("button", {
       name: /collapse sidebar/i,
     });
     await user.click(collapseBtn);
-    expect(screen.queryByText("PactForge")).not.toBeInTheDocument();
+    expect(sidebar).toHaveAttribute("data-state", "collapsed");
 
     fireEvent.keyDown(window, { key: "[" });
-    expect(screen.getByText("PactForge")).toBeInTheDocument();
+    expect(sidebar).toHaveAttribute("data-state", "expanded");
   });
 
   it("generates SEO sitemap and robots rules excluding private app routes", () => {

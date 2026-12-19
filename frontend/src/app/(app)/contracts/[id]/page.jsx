@@ -5,25 +5,42 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  ArrowLeft,
   Archive,
+  ArrowLeft,
+  CalendarClock,
   Copy,
+  Eye,
   FilePlus2,
   FileText,
   History,
   MessageSquare,
+  PenLine,
   RefreshCw,
+  Shield,
   Sparkles,
+  Users,
   XOctagon,
 } from "lucide-react";
 import { ContractContextDrawer } from "@/components/contracts/ContractContextDrawer";
+import { DataTable } from "@/components/data-table";
 import { FileDropzone } from "@/components/documents/FileDropzone";
-import { Badge, StatusPill } from "@/components/ui/Badge";
-import { Button } from "@/components/ui/Button";
-import { DataTable } from "@/components/ui/DataTable";
-import { Input } from "@/components/ui/Input";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/Tabs";
-import { useToast } from "@/components/ui/Toast";
+import { PdfViewer } from "@/components/documents/PdfViewer";
+import { StatusBadge, StatusPill } from "@/components/status-badge";
+import { useToast } from "@/components/toast-provider";
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from "@/components/ui/breadcrumb";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { Separator } from "@/components/ui/separator";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/context/AuthContext";
 import { apiRequest } from "@/services/apiClient";
 
@@ -34,9 +51,11 @@ export default function ContractDetailPage({ params }) {
   const { notify } = useToast();
   const { isAuthenticated, activeOrganizationId } = useAuth();
 
-  const [drawerMode, setDrawerMode] = useState(null);
+  const [drawerMode, setDrawerMode] = useState("ai");
   const [transitionReason, setTransitionReason] = useState("");
   const [targetStatusId, setTargetStatusId] = useState("");
+  const [previewDoc, setPreviewDoc] = useState(null);
+  const [previewUrl, setPreviewUrl] = useState(null);
 
   const contractQuery = useQuery({
     queryKey: ["contract", activeOrganizationId, id],
@@ -68,7 +87,16 @@ export default function ContractDetailPage({ params }) {
     enabled: isAuthenticated && Boolean(activeOrganizationId),
   });
 
+  const signaturesQuery = useQuery({
+    queryKey: ["contract-signatures", activeOrganizationId, id],
+    queryFn: () => apiRequest("/signatures/requests"),
+    enabled: isAuthenticated && Boolean(activeOrganizationId),
+  });
+
   const contract = contractQuery.data;
+  const contractSignatures = (signaturesQuery.data || []).filter(
+    (s) => s.contract_id === id
+  );
 
   async function handleTransition(e) {
     e.preventDefault();
@@ -108,70 +136,104 @@ export default function ContractDetailPage({ params }) {
     }
   }
 
+  async function handleOpenDocPreview(doc) {
+    setPreviewDoc(doc);
+    setPreviewUrl(null);
+    if (doc.current_version_id) {
+      try {
+        const res = await apiRequest(
+          `/documents/${doc.id}/versions/${doc.current_version_id}/download-url`
+        );
+        setPreviewUrl(res.download_url);
+      } catch {
+        setPreviewUrl(null);
+      }
+    }
+  }
+
   if (!contract) {
     return (
-      <div className="mx-auto max-w-5xl text-sm text-[var(--text-secondary)]">
-        {contractQuery.isLoading ? "Loading contract workspace..." : "Contract unavailable."}
+      <div className="w-full space-y-4">
+        <Link
+          href="/contracts"
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+        >
+          <ArrowLeft className="size-3.5" />
+          Back to Contracts
+        </Link>
+        <div className="rounded-[8px] border border-border bg-card p-8 text-sm text-muted-foreground">
+          {contractQuery.isLoading ? "Loading contract workspace..." : "Contract unavailable."}
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="mx-auto max-w-7xl space-y-5">
-      <div className="flex items-center justify-between">
-        <Link
-          href="/contracts"
-          className="inline-flex items-center gap-1 text-xs text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" />
-          Back to Contracts
-        </Link>
+    <div className="w-full space-y-5">
+      {/* Breadcrumb & Contextual Panel Toggles */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Breadcrumb>
+          <BreadcrumbList className="text-xs">
+            <BreadcrumbItem>
+              <BreadcrumbLink asChild>
+                <Link href="/contracts">Contracts</Link>
+              </BreadcrumbLink>
+            </BreadcrumbItem>
+            <BreadcrumbSeparator />
+            <BreadcrumbItem>
+              <BreadcrumbPage className="font-mono-meta">
+                {contract.contract_number}
+              </BreadcrumbPage>
+            </BreadcrumbItem>
+          </BreadcrumbList>
+        </Breadcrumb>
+
         <div className="flex items-center gap-2">
           <Button
-            variant={drawerMode === "ai" ? "primary" : "outline"}
+            variant={drawerMode === "ai" ? "subtle" : "outline"}
             size="sm"
             onClick={() => setDrawerMode((m) => (m === "ai" ? null : "ai"))}
           >
-            <Sparkles className="h-3.5 w-3.5" />
-            AI Assistant
+            <Sparkles className="size-3.5" />
+            AI Insights
           </Button>
           <Button
-            variant={drawerMode === "comments" ? "primary" : "outline"}
+            variant={drawerMode === "comments" ? "subtle" : "outline"}
             size="sm"
             onClick={() => setDrawerMode((m) => (m === "comments" ? null : "comments"))}
           >
-            <MessageSquare className="h-3.5 w-3.5" />
-            Collaboration
+            <MessageSquare className="size-3.5" />
+            Activity & Comments
           </Button>
         </div>
       </div>
 
-      {/* Header Bar */}
-      <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-4">
+      {/* Clean Header & Inline Transition Bar */}
+      <div className="space-y-4 border-b border-border pb-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="space-y-1">
+          <div className="min-w-0 space-y-2">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded border border-[var(--border-subtle)] bg-[var(--bg-surface-elevated)] px-2 py-0.5 font-mono-meta text-xs">
+              <span className="rounded-[5px] border border-border bg-secondary px-2 py-0.5 font-mono-meta text-[11.5px] font-medium text-foreground">
                 {contract.contract_number}
               </span>
-              <Badge tone="neutral">{contract.category_name}</Badge>
+              <StatusBadge tone="neutral">{contract.category_name}</StatusBadge>
               <StatusPill
                 status={contract.status_name}
                 tone={contract.status_color_token || "neutral"}
               />
             </div>
-            <h1 className="text-xl font-semibold text-[var(--text-primary)]">
+            <h1 className="text-[22px] font-semibold leading-tight tracking-[-0.025em] text-foreground">
               {contract.title}
             </h1>
           </div>
 
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-1.5">
             <Button
               variant="outline"
               size="sm"
               onClick={() => handleLifecycleAction("duplicate", "Duplicate")}
             >
-              <Copy className="h-3.5 w-3.5" />
+              <Copy className="size-3.5" />
               Duplicate
             </Button>
             <Button
@@ -179,7 +241,7 @@ export default function ContractDetailPage({ params }) {
               size="sm"
               onClick={() => handleLifecycleAction("amend", "Amendment")}
             >
-              <FilePlus2 className="h-3.5 w-3.5" />
+              <FilePlus2 className="size-3.5" />
               Amend
             </Button>
             <Button
@@ -187,7 +249,7 @@ export default function ContractDetailPage({ params }) {
               size="sm"
               onClick={() => handleLifecycleAction("renew", "Renewal")}
             >
-              <RefreshCw className="h-3.5 w-3.5" />
+              <RefreshCw className="size-3.5" />
               Renew
             </Button>
             <Button
@@ -195,220 +257,348 @@ export default function ContractDetailPage({ params }) {
               size="sm"
               onClick={() => handleLifecycleAction("archive", "Archive")}
             >
-              <Archive className="h-3.5 w-3.5" />
+              <Archive className="size-3.5" />
               Archive
             </Button>
             <Button
-              variant="danger"
+              variant="destructive"
               size="sm"
               onClick={() => handleLifecycleAction("terminate", "Terminate")}
             >
-              <XOctagon className="h-3.5 w-3.5" />
+              <XOctagon className="size-3.5" />
               Terminate
             </Button>
           </div>
         </div>
 
-        {/* Flexible Status Switcher (forward, backward, reopen) */}
-        <form
-          onSubmit={handleTransition}
-          className="flex flex-wrap items-center gap-2 border-t border-[var(--border-subtle)] pt-3"
-        >
-          <span className="text-xs font-medium text-[var(--text-secondary)]">
-            Move status (forward, backward, or reopen):
-          </span>
-          <select
+        <form onSubmit={handleTransition} className="flex flex-wrap items-center gap-2.5">
+          <span className="text-xs font-medium text-muted-foreground">Stage:</span>
+          <NativeSelect
+            size="sm"
             value={targetStatusId}
             onChange={(e) => setTargetStatusId(e.target.value)}
-            className="h-8 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 text-xs"
+            aria-label="Select target status"
+            className="w-48"
           >
-            <option value="">Select target status...</option>
+            <NativeSelectOption value="">Move to stage...</NativeSelectOption>
             {(statusesQuery.data || []).map((s) => (
-              <option key={s.id} value={s.id}>
+              <NativeSelectOption key={s.id} value={s.id}>
                 {s.name}
-              </option>
+              </NativeSelectOption>
             ))}
-          </select>
+          </NativeSelect>
           <Input
             value={transitionReason}
             onChange={(e) => setTransitionReason(e.target.value)}
-            placeholder="Optional transition note / reason"
-            className="h-8 max-w-64 text-xs"
+            placeholder="Transition note (optional)"
+            className="h-8 max-w-xs text-xs"
           />
           <Button type="submit" size="sm" variant="secondary">
-            Apply Transition
+            Apply
           </Button>
         </form>
       </div>
 
       {/* Adaptive Split Workspace */}
-      <div className={drawerMode ? "grid gap-5 lg:grid-cols-[1fr_340px]" : ""}>
-        <Tabs defaultValue="overview">
-          <TabsList>
-            <TabsTrigger value="overview">Overview & Metadata</TabsTrigger>
-            <TabsTrigger value="documents">
-              <FileText className="mr-1.5 h-3.5 w-3.5" />
-              Documents
-            </TabsTrigger>
-            <TabsTrigger value="parties">Parties & Contacts</TabsTrigger>
-            <TabsTrigger value="history">
-              <History className="mr-1.5 h-3.5 w-3.5" />
-              Status History
-            </TabsTrigger>
-            <TabsTrigger value="timeline">Audit Timeline</TabsTrigger>
-          </TabsList>
-
-          <TabsContent value="overview" className="mt-4">
-            <div className="grid gap-4 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 sm:grid-cols-3">
-              <div>
-                <div className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
-                  Contract Value
-                </div>
-                <div className="mt-1 font-mono-meta text-sm font-medium tabular-nums">
-                  {contract.contract_value
-                    ? `${contract.currency} ${Number(contract.contract_value).toLocaleString()}`
-                    : "Not specified"}
-                </div>
-              </div>
-              <div>
-                <div className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
-                  Effective / Expiry
-                </div>
-                <div className="mt-1 font-mono-meta text-xs">
-                  {contract.effective_date || "—"} → {contract.expiry_date || "—"}
-                </div>
-              </div>
-              <div>
-                <div className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
-                  Auto-Renew
-                </div>
-                <div className="mt-1 text-sm">
-                  {contract.auto_renew ? "Enabled" : "Manual"}
-                </div>
-              </div>
-              <div className="sm:col-span-3 border-t border-[var(--border-subtle)] pt-3">
-                <div className="text-[11px] uppercase tracking-wider text-[var(--text-muted)] mb-1">
-                  Tags
-                </div>
-                <div className="flex flex-wrap gap-1.5">
-                  {contract.tags?.length > 0 ? (
-                    contract.tags.map((t) => (
-                      <Badge key={t} tone="neutral">
-                        {t}
-                      </Badge>
-                    ))
-                  ) : (
-                    <span className="text-xs text-[var(--text-muted)]">No tags</span>
-                  )}
-                </div>
-              </div>
+      <div
+        className={
+          drawerMode
+            ? "grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_350px] 2xl:grid-cols-[minmax(0,1fr)_390px]"
+            : "w-full"
+        }
+      >
+        <div className="min-w-0">
+          <Tabs defaultValue="overview">
+            <div className="overflow-x-auto border-b border-border">
+              <TabsList variant="line" className="h-10">
+                <TabsTrigger value="overview">Overview</TabsTrigger>
+                <TabsTrigger value="documents">
+                  <FileText className="size-3.5" />
+                  Documents ({contractDocsQuery.data?.items?.length || 0})
+                </TabsTrigger>
+                <TabsTrigger value="parties">
+                  <Users className="size-3.5" />
+                  Parties ({contract.parties?.length || 0})
+                </TabsTrigger>
+                <TabsTrigger value="signatures">
+                  <PenLine className="size-3.5" />
+                  Signatures ({contractSignatures.length})
+                </TabsTrigger>
+                <TabsTrigger value="history">
+                  <History className="size-3.5" />
+                  History
+                </TabsTrigger>
+                <TabsTrigger value="timeline">
+                  <Shield className="size-3.5" />
+                  Audit Trail
+                </TabsTrigger>
+              </TabsList>
             </div>
-          </TabsContent>
 
-          <TabsContent value="documents" className="mt-4 space-y-4">
-            <FileDropzone
-              contractId={id}
-              onUploaded={() => {
-                queryClient.invalidateQueries({
-                  queryKey: ["contract-documents", activeOrganizationId, id],
-                });
-              }}
-            />
-            <DataTable
-              columns={[
-                {
-                  key: "title",
-                  header: "Title",
-                  render: (d) => (
-                    <Link href="/documents" className="font-medium text-[var(--accent-primary)] hover:underline">
-                      {d.title}
-                    </Link>
-                  ),
-                },
-                {
-                  key: "current_version_number",
-                  header: "Version",
-                  render: (d) => <Badge tone="neutral">v{d.current_version_number}</Badge>,
-                },
-                {
-                  key: "processing",
-                  header: "Status",
-                  render: (d) => (
-                    <StatusPill
-                      status={d.current_version?.processing_status || "pending"}
-                      tone={d.current_version?.processing_status === "completed" ? "success" : "neutral"}
+            <TabsContent value="overview" className="mt-5 space-y-5">
+              {/* Structured hairline-divided metadata strip */}
+              <div className="grid overflow-hidden rounded-[8px] border border-border bg-card sm:grid-cols-2 lg:grid-cols-4 lg:divide-x lg:divide-border">
+                <div className="border-b border-border p-4 sm:border-r lg:border-b-0">
+                  <div className="text-[11px] font-medium uppercase tracking-[0.05em] text-muted-foreground">
+                    Contract Value
+                  </div>
+                  <div className="mt-1.5 font-mono-meta text-[17px] font-semibold tabular-nums text-foreground">
+                    {contract.contract_value
+                      ? `${contract.currency} ${Number(contract.contract_value).toLocaleString()}`
+                      : "Not specified"}
+                  </div>
+                </div>
+                <div className="border-b border-border p-4 lg:border-b-0">
+                  <div className="text-[11px] font-medium uppercase tracking-[0.05em] text-muted-foreground">
+                    Effective Date
+                  </div>
+                  <div className="mt-1.5 font-mono-meta text-[13.5px] font-medium text-foreground">
+                    {contract.effective_date || "—"}
+                  </div>
+                </div>
+                <div className="border-b border-border p-4 sm:border-r sm:border-b-0">
+                  <div className="text-[11px] font-medium uppercase tracking-[0.05em] text-muted-foreground">
+                    Expiration Date
+                  </div>
+                  <div className="mt-1.5 font-mono-meta text-[13.5px] font-medium text-foreground">
+                    {contract.expiry_date || "—"}
+                  </div>
+                </div>
+                <div className="p-4">
+                  <div className="text-[11px] font-medium uppercase tracking-[0.05em] text-muted-foreground">
+                    Renewal Mode
+                  </div>
+                  <div className="mt-1.5 flex items-center gap-1.5 text-[13.5px] font-medium text-foreground">
+                    <CalendarClock className="size-4 text-primary/80" />
+                    {contract.auto_renew ? "Auto-Renew" : "Manual Renewal"}
+                  </div>
+                </div>
+              </div>
+
+              <div className="rounded-[8px] border border-border bg-card p-5 space-y-4">
+                <div>
+                  <div className="text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
+                    Classification & Tags
+                  </div>
+                  <div className="mt-2.5 flex flex-wrap gap-1.5">
+                    {contract.tags?.length > 0 ? (
+                      contract.tags.map((t) => (
+                        <StatusBadge key={t} tone="neutral">
+                          {t}
+                        </StatusBadge>
+                      ))
+                    ) : (
+                      <span className="text-xs text-muted-foreground">No tags assigned</span>
+                    )}
+                  </div>
+                </div>
+
+                {contract.description ? (
+                  <>
+                    <Separator />
+                    <div>
+                      <div className="text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
+                        Summary
+                      </div>
+                      <p className="mt-2 text-[13.5px] leading-relaxed text-muted-foreground">
+                        {contract.description}
+                      </p>
+                    </div>
+                  </>
+                ) : null}
+              </div>
+            </TabsContent>
+
+            <TabsContent value="documents" className="mt-5 space-y-4">
+              <FileDropzone
+                contractId={id}
+                onUploaded={() => {
+                  queryClient.invalidateQueries({
+                    queryKey: ["contract-documents", activeOrganizationId, id],
+                  });
+                }}
+              />
+              <DataTable
+                columns={[
+                  {
+                    key: "title",
+                    header: "Document",
+                    render: (d) => (
+                      <button
+                        type="button"
+                        onClick={() => handleOpenDocPreview(d)}
+                        className="font-medium text-foreground hover:text-primary hover:underline"
+                      >
+                        {d.title}
+                      </button>
+                    ),
+                  },
+                  {
+                    key: "current_version_number",
+                    header: "Version",
+                    render: (d) => (
+                      <StatusBadge tone="neutral">v{d.current_version_number}</StatusBadge>
+                    ),
+                  },
+                  {
+                    key: "processing",
+                    header: "Status",
+                    render: (d) => (
+                      <StatusPill
+                        status={d.current_version?.processing_status || "pending"}
+                        tone={
+                          d.current_version?.processing_status === "completed"
+                            ? "success"
+                            : "neutral"
+                        }
+                      />
+                    ),
+                  },
+                  {
+                    key: "preview",
+                    header: "",
+                    align: "right",
+                    render: (d) => (
+                      <Button
+                        size="xs"
+                        variant="ghost"
+                        onClick={() => handleOpenDocPreview(d)}
+                      >
+                        <Eye className="size-3.5" />
+                        Preview
+                      </Button>
+                    ),
+                  },
+                ]}
+                rows={contractDocsQuery.data?.items || []}
+                emptyTitle="No documents attached"
+                emptyDescription="Upload a PDF, DOCX, or executed agreement above."
+              />
+
+              {previewDoc ? (
+                <Card className="gap-3 py-4">
+                  <CardHeader className="flex flex-row items-center justify-between px-4 pb-0">
+                    <CardTitle className="text-sm font-semibold">
+                      {previewDoc.title} (v{previewDoc.current_version_number})
+                    </CardTitle>
+                    <Button size="xs" variant="ghost" onClick={() => setPreviewDoc(null)}>
+                      Close Viewer
+                    </Button>
+                  </CardHeader>
+                  <CardContent className="px-4">
+                    <PdfViewer
+                      url={
+                        previewDoc.current_version?.mime_type === "application/pdf"
+                          ? previewUrl
+                          : null
+                      }
+                      fallbackText={previewDoc.current_version?.extracted_text || ""}
                     />
-                  ),
-                },
-              ]}
-              rows={contractDocsQuery.data?.items || []}
-              emptyTitle="No documents attached to this contract"
-            />
-          </TabsContent>
+                  </CardContent>
+                </Card>
+              ) : null}
+            </TabsContent>
 
-          <TabsContent value="parties" className="mt-4">
-            <DataTable
-              columns={[
-                {
-                  key: "counterparty_name",
-                  header: "Counterparty",
-                  render: (p) => (
-                    <Link
-                      href={`/counterparties/${p.counterparty_id}`}
-                      className="font-medium text-[var(--accent-primary)] hover:underline"
-                    >
-                      {p.counterparty_name}
-                    </Link>
-                  ),
-                },
-                { key: "party_role", header: "Role" },
-                {
-                  key: "is_primary",
-                  header: "Primary",
-                  render: (p) => (p.is_primary ? <Badge tone="info">Primary</Badge> : "—"),
-                },
-              ]}
-              rows={contract.parties || []}
-              emptyTitle="No counterparties linked"
-            />
-          </TabsContent>
+            <TabsContent value="parties" className="mt-5">
+              <DataTable
+                columns={[
+                  {
+                    key: "counterparty_name",
+                    header: "Counterparty",
+                    render: (p) => (
+                      <Link
+                        href={`/counterparties/${p.counterparty_id}`}
+                        className="font-medium text-primary hover:underline"
+                      >
+                        {p.counterparty_name}
+                      </Link>
+                    ),
+                  },
+                  { key: "party_role", header: "Role" },
+                  {
+                    key: "is_primary",
+                    header: "Primary",
+                    render: (p) =>
+                      p.is_primary ? <StatusBadge tone="accent">Primary</StatusBadge> : "—",
+                  },
+                ]}
+                rows={contract.parties || []}
+                emptyTitle="No counterparties linked"
+                emptyDescription="Link a counterparty organization to track contacts and signatories."
+              />
+            </TabsContent>
 
-          <TabsContent value="history" className="mt-4">
-            <DataTable
-              columns={[
-                {
-                  key: "from_status_name",
-                  header: "From",
-                  render: (h) => h.from_status_name || "Initial",
-                },
-                { key: "to_status_name", header: "To" },
-                { key: "reason", header: "Reason" },
-                {
-                  key: "created_at",
-                  header: "Timestamp",
-                  cellClassName: "font-mono-meta text-xs",
-                },
-              ]}
-              rows={historyQuery.data || []}
-              emptyTitle="No transitions yet"
-            />
-          </TabsContent>
+            <TabsContent value="signatures" className="mt-5 space-y-3">
+              <div className="flex justify-end">
+                <Button asChild size="sm" variant="outline">
+                  <Link href="/signatures">Manage Signature Envelopes</Link>
+                </Button>
+              </div>
+              <DataTable
+                columns={[
+                  { key: "title", header: "Envelope" },
+                  {
+                    key: "status",
+                    header: "Status",
+                    render: (s) => (
+                      <StatusPill
+                        status={s.status}
+                        tone={s.status === "completed" ? "success" : "info"}
+                      />
+                    ),
+                  },
+                  {
+                    key: "participants",
+                    header: "Signers",
+                    render: (s) =>
+                      (s.participants || [])
+                        .map((p) => `${p.name} (${p.status})`)
+                        .join(", "),
+                  },
+                ]}
+                rows={contractSignatures}
+                emptyTitle="No signature requests sent"
+                emptyDescription="Dispatch a signature envelope from the Signatures workspace."
+              />
+            </TabsContent>
 
-          <TabsContent value="timeline" className="mt-4">
-            <DataTable
-              columns={[
-                { key: "action", header: "Event", cellClassName: "font-mono-meta text-xs" },
-                {
-                  key: "created_at",
-                  header: "Time",
-                  cellClassName: "font-mono-meta text-xs",
-                },
-              ]}
-              rows={timelineQuery.data || []}
-              emptyTitle="No audit events"
-            />
-          </TabsContent>
-        </Tabs>
+            <TabsContent value="history" className="mt-5">
+              <DataTable
+                columns={[
+                  {
+                    key: "from_status_name",
+                    header: "From",
+                    render: (h) => h.from_status_name || "Initial",
+                  },
+                  { key: "to_status_name", header: "To" },
+                  { key: "reason", header: "Reason" },
+                  {
+                    key: "created_at",
+                    header: "Timestamp",
+                    cellClassName: "font-mono-meta text-xs",
+                  },
+                ]}
+                rows={historyQuery.data || []}
+                emptyTitle="No status transitions recorded"
+              />
+            </TabsContent>
+
+            <TabsContent value="timeline" className="mt-5">
+              <DataTable
+                columns={[
+                  { key: "action", header: "Event", cellClassName: "font-mono-meta text-xs" },
+                  {
+                    key: "created_at",
+                    header: "Timestamp",
+                    cellClassName: "font-mono-meta text-xs",
+                  },
+                ]}
+                rows={timelineQuery.data || []}
+                emptyTitle="No audit events recorded"
+              />
+            </TabsContent>
+          </Tabs>
+        </div>
 
         {drawerMode ? (
           <ContractContextDrawer

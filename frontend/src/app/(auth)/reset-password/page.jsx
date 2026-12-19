@@ -3,9 +3,12 @@
 import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { CheckCircle2, KeyRound } from "lucide-react";
-import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Input";
+import { AlertCircle, CheckCircle2, Eye, EyeOff, KeyRound } from "lucide-react";
+import { AuthSplitLayout } from "@/components/auth/AuthSplitLayout";
+import { FormField } from "@/components/form-field";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { apiRequest } from "@/services/apiClient";
 
 function ResetPasswordInner() {
@@ -14,6 +17,7 @@ function ResetPasswordInner() {
 
   const [token, setToken] = useState(tokenFromUrl);
   const [newPassword, setNewPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [done, setDone] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -38,68 +42,83 @@ function ResetPasswordInner() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[var(--bg-canvas)] px-4">
-      <div className="w-full max-w-sm rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-6 space-y-4">
-        <div className="flex h-9 w-9 items-center justify-center rounded-md bg-[var(--bg-surface-elevated)] text-[var(--accent-primary)]">
-          {done ? <CheckCircle2 className="h-5 w-5 text-[var(--status-success)]" /> : <KeyRound className="h-4 w-4" />}
+    <AuthSplitLayout>
+      <div className="space-y-4">
+        <div className="flex size-10 items-center justify-center rounded-lg border border-border bg-muted/60 text-foreground">
+          {done ? (
+            <CheckCircle2 className="size-5 text-success" />
+          ) : (
+            <KeyRound className="size-4" />
+          )}
         </div>
-        <h1 className="text-lg font-semibold text-[var(--text-primary)]">
-          {done ? "Password Updated" : "Choose a new password"}
+        <h1 className="text-2xl font-semibold tracking-[-0.025em] text-foreground">
+          {done ? "Password updated" : "Choose a new password"}
         </h1>
 
         {error ? (
-          <div className="rounded-md border border-[var(--status-danger)] bg-[var(--status-danger-bg)] px-3 py-2 text-xs text-[var(--status-danger)]">
-            {error}
-          </div>
+          <Alert variant="destructive">
+            <AlertCircle className="size-4" />
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
         ) : null}
 
         {done ? (
           <div className="space-y-4">
-            <p className="text-xs text-[var(--text-secondary)]">
+            <p className="text-sm text-muted-foreground">
               Your password has been updated and all prior sessions have been signed out.
             </p>
-            <Link
-              href="/login"
-              className="inline-flex h-9 w-full items-center justify-center rounded-md bg-[var(--accent-primary)] text-sm font-medium text-[var(--accent-foreground)]"
-            >
-              Sign In
-            </Link>
+            <Button asChild size="lg" className="w-full">
+              <Link href="/login">Sign In</Link>
+            </Button>
           </div>
         ) : (
-          <form onSubmit={handleSubmit} className="space-y-3">
+          <form onSubmit={handleSubmit} className="space-y-4 pt-1">
             {!tokenFromUrl ? (
-              <div>
-                <label className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">
-                  Reset Token
-                </label>
+              <FormField label="Reset Token" htmlFor="reset-token">
                 <Input
+                  id="reset-token"
                   required
+                  className="h-9"
                   value={token}
                   onChange={(e) => setToken(e.target.value)}
-                  placeholder="Paste token"
+                  placeholder="Paste reset token"
                 />
-              </div>
+              </FormField>
             ) : null}
-            <div>
-              <label className="mb-1 block text-xs font-medium text-[var(--text-secondary)]">
-                New Password (min 10 chars)
-              </label>
-              <Input
-                type="password"
-                required
-                minLength={10}
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                placeholder="Enter a strong passphrase"
-              />
-            </div>
-            <Button type="submit" className="w-full" loading={loading}>
+            <FormField
+              label="New password"
+              htmlFor="new-password"
+              description="Minimum 10 characters."
+            >
+              <div className="relative">
+                <Input
+                  id="new-password"
+                  type={showPassword ? "text" : "password"}
+                  required
+                  minLength={10}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="Enter a strong password"
+                  className="h-9 pr-10"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? "Hide input" : "Reveal input"}
+                  title={showPassword ? "Hide password" : "Show password"}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-muted-foreground transition-colors hover:text-foreground"
+                >
+                  {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                </button>
+              </div>
+            </FormField>
+            <Button type="submit" size="lg" className="w-full" loading={loading}>
               Reset Password
             </Button>
           </form>
         )}
       </div>
-    </div>
+    </AuthSplitLayout>
   );
 }
 
