@@ -107,7 +107,7 @@ function ClausenSidebar({ variant, collapsible }) {
 
   return (
     <Sidebar variant={variant} collapsible={collapsible}>
-      <SidebarHeader className="gap-2 pb-1">
+      <SidebarHeader className="gap-1.5 pb-0.5">
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton
@@ -134,7 +134,7 @@ function ClausenSidebar({ variant, collapsible }) {
               <DropdownMenuTrigger asChild>
                 <button
                   type="button"
-                  className="flex w-full items-center gap-2 rounded-md border border-sidebar-border bg-background/80 px-2.5 py-1.5 text-left text-xs transition-colors hover:bg-sidebar-accent"
+                  className="flex w-full items-center gap-2 rounded-md border border-sidebar-border bg-card/70 px-2.5 py-1.5 text-left text-xs transition-colors hover:bg-card"
                 >
                   <Avatar className="size-5 shrink-0 rounded">
                     <AvatarFallback className="rounded bg-muted text-[10px] font-semibold">
@@ -242,12 +242,12 @@ function ClausenSidebar({ variant, collapsible }) {
 
         {/* Navigation Groups */}
         {APP_NAV_GROUPS.map((group) => (
-          <SidebarGroup key={group.label} className="py-1">
-            <SidebarGroupLabel className="h-6.5 group-data-[collapsible=icon]:pointer-events-none">
+          <SidebarGroup key={group.label} className="py-0.5">
+            <SidebarGroupLabel className="h-5.5 text-[11px] font-medium text-muted-foreground/80 group-data-[collapsible=icon]:pointer-events-none">
               {group.label}
             </SidebarGroupLabel>
             <SidebarGroupContent>
-              <SidebarMenu className="gap-0.5">
+              <SidebarMenu className="gap-px">
                 {group.items.map((item) => {
                   const Icon = DOMAIN_ICONS[item.iconKey] || FileText;
                   const active =
@@ -258,10 +258,10 @@ function ClausenSidebar({ variant, collapsible }) {
                         asChild
                         isActive={active}
                         tooltip={item.label}
-                        className="h-8"
+                        className="h-[30px] text-[13px]"
                       >
                         <Link href={item.href}>
-                          <Icon className="size-[17px]" strokeWidth={1.75} />
+                          <Icon className="size-[18px]" strokeWidth={1.65} />
                           <span>{item.label}</span>
                         </Link>
                       </SidebarMenuButton>
@@ -376,7 +376,7 @@ export function AppShell({ children }) {
   const pathname = usePathname();
   const router = useRouter();
   const { open: openPalette } = useCommandPalette();
-  const { theme, toggleTheme } = useTheme();
+  const { toggleTheme } = useTheme();
   const { sidebarVariant, sidebarCollapsible } = usePreferences();
   const { isAuthenticated, activeOrganizationId } = useAuth();
 
@@ -427,17 +427,18 @@ export function AppShell({ children }) {
       />
       <SidebarInset
         className={cn(
+          "ambient-surface",
           "[html[data-content-layout=centered]_&>*]:mx-auto",
           "[html[data-content-layout=centered]_&>*]:w-full",
           "[html[data-content-layout=centered]_&>*]:max-w-screen-2xl",
-          "peer-data-[variant=inset]:border",
+          "peer-data-[variant=inset]:border peer-data-[variant=inset]:border-border/80 peer-data-[variant=inset]:shadow-none",
           "min-w-0 overflow-x-clip"
         )}
       >
         <header
           className={cn(
-            "flex h-12 shrink-0 items-center gap-2 border-b transition-[width,height] ease-linear group-has-data-[collapsible=icon]/sidebar-wrapper:h-12",
-            "[html[data-navbar-style=sticky]_&]:sticky [html[data-navbar-style=sticky]_&]:top-0 [html[data-navbar-style=sticky]_&]:z-40 [html[data-navbar-style=sticky]_&]:overflow-hidden [html[data-navbar-style=sticky]_&]:rounded-t-[inherit] [html[data-navbar-style=sticky]_&]:bg-background/80 [html[data-navbar-style=sticky]_&]:backdrop-blur-md"
+            "flex h-12 shrink-0 items-center gap-2 border-b border-border/80 transition-[width,height] ease-linear group-has-data-[collapsible=icon]/sidebar-wrapper:h-12",
+            "[html[data-navbar-style=sticky]_&]:sticky [html[data-navbar-style=sticky]_&]:top-0 [html[data-navbar-style=sticky]_&]:z-40 [html[data-navbar-style=sticky]_&]:overflow-hidden [html[data-navbar-style=sticky]_&]:rounded-t-[inherit] [html[data-navbar-style=sticky]_&]:bg-background/92"
           )}
         >
           <div className="flex w-full items-center justify-between px-4 lg:px-6">
@@ -550,19 +551,16 @@ export function AppShell({ children }) {
                 size="icon-sm"
                 onClick={toggleTheme}
                 aria-label="Toggle color theme"
-                title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
+                title="Toggle color theme"
               >
-                {theme === "dark" ? (
-                  <Sun className="size-4" strokeWidth={1.75} />
-                ) : (
-                  <Moon className="size-4" strokeWidth={1.75} />
-                )}
+                <Sun className="hidden size-4 dark:block" strokeWidth={1.75} />
+                <Moon className="size-4 dark:hidden" strokeWidth={1.75} />
               </Button>
             </div>
           </div>
         </header>
 
-        <main className="min-h-0 min-w-0 flex-1 overflow-x-hidden p-4 md:p-6">
+        <main className="min-h-0 min-w-0 flex-1 overflow-x-hidden px-4 py-5 md:px-6 md:py-6">
           {children}
         </main>
       </SidebarInset>

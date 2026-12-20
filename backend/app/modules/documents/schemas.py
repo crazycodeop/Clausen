@@ -46,7 +46,9 @@ class DocumentVersionItem(BaseModel):
     page_count: int | None
     extracted_text: str | None
     source_type: str
+    version_description: str | None = None
     restored_from_version_id: UUID | None
+    uploaded_by_user_id: UUID | None = None
     created_at: datetime
 
 
@@ -59,6 +61,8 @@ class DocumentItem(BaseModel):
     classification: str
     current_version_id: UUID | None
     current_version_number: int
+    source_template_id: UUID | None = None
+    source_template_version_id: UUID | None = None
     current_version: DocumentVersionItem | None = None
     created_at: datetime
     updated_at: datetime

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, MessageSquare, Sparkles, X } from "lucide-react";
+import { Check, MessageSquare, ScanSearch, X } from "lucide-react";
 import { FormField } from "@/components/form-field";
 import { StatusBadge } from "@/components/status-badge";
 import { useToast } from "@/components/toast-provider";
@@ -144,18 +144,18 @@ export function ContractContextDrawer({ contractId, mode, onClose }) {
     : [];
 
   return (
-    <Card className="sticky top-18 gap-0 py-0 shadow-[var(--shadow-sm)]">
+    <Card className="sticky top-16 gap-0 py-0">
       <CardHeader className="flex flex-row items-center justify-between border-b border-border px-4 py-3">
-        <CardTitle className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
+        <CardTitle className="inline-flex items-center gap-2 text-xs font-medium text-foreground">
           {mode === "ai" ? (
             <>
-              <Sparkles className="size-3.5 text-primary" />
-              AI Insights
+              <ScanSearch className="size-4 text-muted-foreground" strokeWidth={1.75} />
+              AI Review
             </>
           ) : (
             <>
-              <MessageSquare className="size-3.5 text-primary" />
-              Activity & Comments
+              <MessageSquare className="size-4 text-muted-foreground" strokeWidth={1.75} />
+              Comments
             </>
           )}
         </CardTitle>
@@ -243,8 +243,8 @@ export function ContractContextDrawer({ contractId, mode, onClose }) {
                 ) : null}
               </div>
             ) : (
-              <div className="rounded-lg border border-dashed border-border bg-muted/20 p-4 text-xs leading-relaxed text-muted-foreground">
-                Run metadata extraction or risk analysis on this contract. All AI findings remain unverified until reviewed and confirmed by your team.
+              <div className="rounded-md border border-dashed border-border bg-surface-subtle p-4 text-xs leading-relaxed text-muted-foreground">
+                Extract terms or run risk review on this contract. Results require verification before applying changes.
               </div>
             )}
           </div>

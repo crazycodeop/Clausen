@@ -4,7 +4,7 @@ import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Building2, Plus, Search } from "lucide-react";
+import { AlertTriangle, Plus, Search } from "lucide-react";
 import { DataTable } from "@/components/data-table";
 import { FormField } from "@/components/form-field";
 import { PageHeader } from "@/components/page-header";
@@ -103,12 +103,10 @@ function CounterpartiesPageInner() {
   return (
     <div className="w-full space-y-5">
       <PageHeader
-        eyebrow="Entity Directory"
-        title="Counterparties CRM"
-        description="Manage vendors, customers, partners, tax identifiers, hierarchies, and authorized signatories."
+        title="Counterparties"
         actions={
           <Button size="sm" onClick={() => setModalOpen(true)}>
-            <Plus className="size-3.5" />
+            <Plus className="size-4" />
             New Counterparty
           </Button>
         }
@@ -152,10 +150,9 @@ function CounterpartiesPageInner() {
             render: (row) => (
               <Link
                 href={`/counterparties/${row.id}`}
-                className="flex items-center gap-2 font-medium text-foreground hover:text-primary hover:underline"
+                className="font-medium text-foreground hover:underline"
               >
-                <Building2 className="size-3.5 text-primary/70" />
-                <span>{row.legal_name}</span>
+                {row.legal_name}
               </Link>
             ),
           },
@@ -163,7 +160,11 @@ function CounterpartiesPageInner() {
             key: "organization_type",
             header: "Type",
             sortable: true,
-            render: (row) => <StatusBadge tone="neutral">{row.organization_type}</StatusBadge>,
+            render: (row) => (
+              <StatusBadge tone="neutral" className="capitalize">
+                {row.organization_type}
+              </StatusBadge>
+            ),
           },
           {
             key: "gstin",
@@ -185,14 +186,15 @@ function CounterpartiesPageInner() {
               <StatusPill
                 status={row.status}
                 tone={row.status === "active" ? "success" : "neutral"}
+                className="capitalize"
               />
             ),
           },
         ]}
         rows={listQuery.data?.items || []}
         loading={listQuery.isLoading}
-        emptyTitle="No counterparties yet"
-        emptyDescription="Add your first vendor, customer, or partner organization."
+        emptyTitle="No counterparties"
+        emptyDescription=""
         emptyAction={
           <Button size="sm" onClick={() => setModalOpen(true)}>
             <Plus className="size-3.5" />
@@ -204,9 +206,9 @@ function CounterpartiesPageInner() {
       <Dialog open={modalOpen} onOpenChange={setModalOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>New Counterparty Organization</DialogTitle>
+            <DialogTitle>New counterparty</DialogTitle>
             <DialogDescription>
-              Duplicate checks run automatically against legal names and tax identifiers.
+              Checked against existing names and tax IDs.
             </DialogDescription>
           </DialogHeader>
 

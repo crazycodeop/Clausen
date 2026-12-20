@@ -1,13 +1,11 @@
 /**
  * Clausen Centralized Icon System
  *
- * Primary icon library: Lucide React (ISC license — commercial use permitted, no attribution required).
- * Single-family standard enforces uniform stroke weight, optical alignment, and tree-shaking.
- *
+ * Exclusively uses Lucide React (ISC license) for uniform stroke weight and alignment.
  * Standard sizes:
- * - Compact inline / table actions: size-3.5 (14px)
- * - Standard UI / buttons / forms: size-4 (16px)
- * - Navigation rail icons: size-[17px]–size-[18px]
+ * - Compact inline / table actions: size-4 (16px)
+ * - Standard controls / inputs: size-[17px]–size-[18px]
+ * - Sidebar navigation: size-[18px]–size-5 (18–20px)
  * - Contextual headers / empty states: size-5–size-6 (20–24px)
  */
 
@@ -26,9 +24,9 @@ import {
   ListChecks,
   PenLine,
   Plug,
+  ScanSearch,
   Settings,
   ShieldCheck,
-  Sparkles,
   Users,
 } from "lucide-react";
 
@@ -50,7 +48,7 @@ export const DOMAIN_ICONS = {
   integrations: Plug,
   settings: Settings,
   audit: ShieldCheck,
-  ai: Sparkles,
+  ai: ScanSearch,
 };
 
 export const APP_NAV_GROUPS = [
@@ -68,16 +66,16 @@ export const APP_NAV_GROUPS = [
     items: [
       { href: "/counterparties", label: "Counterparties", iconKey: "counterparties" },
       { href: "/documents", label: "Documents", iconKey: "documents" },
-      { href: "/templates", label: "Templates & Clauses", iconKey: "templates" },
-      { href: "/renewals", label: "Renewals & Obligations", iconKey: "renewals" },
+      { href: "/templates", label: "Contract Templates", iconKey: "templates" },
+      { href: "/renewals", label: "Renewals", iconKey: "renewals" },
     ],
   },
   {
-    label: "Intelligence",
+    label: "Operations",
     items: [
       { href: "/workflows", label: "Workflows", iconKey: "workflows" },
-      { href: "/ai", label: "AI Assistant", iconKey: "ai" },
-      { href: "/reports", label: "Reports & Audit", iconKey: "reports" },
+      { href: "/ai", label: "AI Review", iconKey: "ai" },
+      { href: "/reports", label: "Reports", iconKey: "reports" },
     ],
   },
   {

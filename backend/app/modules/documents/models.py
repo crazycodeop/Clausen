@@ -45,6 +45,8 @@ class Document(Base):
     classification: Mapped[str] = mapped_column(String(64), nullable=False, default="internal")
     current_version_id: Mapped[UUID | None] = mapped_column(nullable=True)
     current_version_number: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    source_template_id: Mapped[UUID | None] = mapped_column(nullable=True)
+    source_template_version_id: Mapped[UUID | None] = mapped_column(nullable=True)
     created_by_user_id: Mapped[UUID] = mapped_column(
         ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
     )
@@ -98,6 +100,7 @@ class DocumentVersion(Base):
     extracted_text: Mapped[str | None] = mapped_column(Text, nullable=True)
     search_vector: Mapped[str | None] = mapped_column(TSVectorType, nullable=True)
     source_type: Mapped[str] = mapped_column(String(32), nullable=False, default="upload")
+    version_description: Mapped[str | None] = mapped_column(Text, nullable=True)
     restored_from_version_id: Mapped[UUID | None] = mapped_column(nullable=True)
     uploaded_by_user_id: Mapped[UUID] = mapped_column(
         ForeignKey("users.id", ondelete="RESTRICT"), nullable=False

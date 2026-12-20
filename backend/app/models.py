@@ -96,6 +96,10 @@ from app.modules.templates.models import (  # noqa: F401
     Template,
     TemplateVersion,
 )
+from app.modules.webdav.models import (  # noqa: F401
+    WebDavEditToken,
+    WebDavLock,
+)
 from app.modules.workflows.models import (  # noqa: F401
     ApprovalDecision,
     ApprovalRequest,

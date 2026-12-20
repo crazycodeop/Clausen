@@ -50,11 +50,17 @@ class ClauseItem(BaseModel):
 
 
 class TemplateVariableSpec(BaseModel):
-    key: str
+    key: str = Field(min_length=1, max_length=100)
     label: str | None = None
-    type: str = "text"
+    type: str = Field(
+        default="text",
+        pattern="^(text|textarea|number|currency|date|select|counterparty|organization)$",
+    )
+    required: bool = False
+    options: list[str] = Field(default_factory=list)
     default: str | None = None
     contract_field: str | None = None
+    description: str | None = None
 
 
 class TemplateCreateRequest(BaseModel):
@@ -62,10 +68,12 @@ class TemplateCreateRequest(BaseModel):
     description: str | None = None
     category_id: UUID | None = None
     template_format: str = Field(default="tiptap", pattern="^(tiptap|docx)$")
+    access_scope: str = Field(default="organization", pattern="^(organization|restricted)$")
     content_json: dict[str, Any] = Field(default_factory=dict)
     content_html: str = ""
     docx_document_version_id: UUID | None = None
     variables_schema: list[TemplateVariableSpec] = Field(default_factory=list)
+    change_note: str | None = None
 
 
 class TemplateVersionCreateRequest(BaseModel):
@@ -73,12 +81,14 @@ class TemplateVersionCreateRequest(BaseModel):
     content_html: str = ""
     docx_document_version_id: UUID | None = None
     variables_schema: list[TemplateVariableSpec] = Field(default_factory=list)
+    change_note: str | None = None
 
 
 class TemplateUpdateRequest(BaseModel):
     name: str | None = Field(default=None, min_length=2, max_length=200)
     description: str | None = None
     category_id: UUID | None = None
+    access_scope: str | None = Field(default=None, pattern="^(organization|restricted)$")
     is_active: bool | None = None
 
 
@@ -89,6 +99,9 @@ class TemplateVersionItem(BaseModel):
     content_json: dict[str, Any]
     content_html: str
     docx_document_version_id: UUID | None
+    original_filename: str | None = None
+    mime_type: str | None = None
+    change_note: str | None = None
     variables_schema: list[dict[str, Any]]
     created_at: datetime
 
@@ -99,10 +112,14 @@ class TemplateItem(BaseModel):
     name: str
     description: str | None
     category_id: UUID | None
+    category_name: str | None = None
     template_format: str
+    access_scope: str = "organization"
     is_active: bool
+    archived_at: datetime | None = None
     current_version: TemplateVersionItem | None = None
     created_at: datetime
+    updated_at: datetime | None = None
 
 
 class TemplatePreviewRequest(BaseModel):
@@ -120,5 +137,6 @@ class TemplatePreviewResponse(BaseModel):
 class TemplateGenerateRequest(BaseModel):
     contract_id: UUID | None = None
     document_title: str | None = None
-    output_format: str = Field(default="pdf", pattern="^(pdf|docx)$")
+    output_format: str = Field(default="docx", pattern="^(pdf|docx)$")
     variables: dict[str, Any] = Field(default_factory=dict)
+    strict_required: bool = True

@@ -18,12 +18,9 @@ export const metadata = {
   metadataBase: new URL(
     process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000"
   ),
-  title: {
-    default: "Clausen — Enterprise Contract Lifecycle Management",
-    template: "%s | Clausen",
-  },
+  title: "Clausen",
   description:
-    "Clausen is an enterprise contract lifecycle management platform for legal, procurement, and finance teams. Author, negotiate, approve, execute, and govern agreements from one workspace.",
+    "Clausen is a contract management workspace for legal, procurement, and finance teams.",
   icons: {
     icon: [
       { url: "/icon.svg", type: "image/svg+xml" },
@@ -33,9 +30,9 @@ export const metadata = {
   openGraph: {
     type: "website",
     siteName: "Clausen",
-    title: "Clausen — Enterprise Contract Lifecycle Management",
+    title: "Clausen",
     description:
-      "Manage the complete contract lifecycle from authoring and negotiation to approvals, e-signatures, and post-execution obligations.",
+      "Manage contracts, templates, approvals, signatures, renewals, and obligations in one workspace.",
   },
   robots: {
     index: true,

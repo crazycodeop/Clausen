@@ -44,7 +44,7 @@ test.describe("PactForge CLM E2E Critical Journeys", () => {
     page.on("pageerror", (err) => pageErrors.push(err.message));
     // 1. Public SEO & security center pages
     await page.goto("/");
-    await expect(page.locator("body")).toContainText(/PactForge/i);
+    await expect(page.locator("body")).toContainText(/Clausen/i);
     await page.goto("/security");
     await expect(page.locator("body")).toContainText(/Security/i);
 
@@ -64,12 +64,12 @@ test.describe("PactForge CLM E2E Critical Journeys", () => {
     await page.click('button[type="submit"]');
     await page.waitForURL("**/dashboard", { timeout: 20000 });
     await expect(
-      page.getByRole("heading", { name: "Executive Dashboard", exact: true })
+      page.getByRole("heading", { name: "Dashboard", exact: true })
     ).toBeVisible();
 
     // 4. Create Counterparty via UI
     await page.goto("/counterparties");
-    await expect(page.getByRole("heading", { name: "Counterparties CRM" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Counterparties" })).toBeVisible();
     await page.getByRole("button", { name: /New Counterparty/i }).click();
     await page.fill('input[placeholder*="Acme"]', "Northstar Supplies Pvt Ltd");
     await page.getByRole("button", { name: /Create Counterparty/i }).click();
@@ -89,7 +89,7 @@ test.describe("PactForge CLM E2E Critical Journeys", () => {
     const contractId = contractUrl.split("/contracts/")[1].split("?")[0];
 
     // 6. Open AI Intelligence drawer & run metadata extraction (stays unreviewed until human verify)
-    await page.getByRole("button", { name: /AI Assist/i }).click();
+    await page.getByRole("button", { name: /AI Review/i }).click();
     await page.getByRole("button", { name: /Extract Metadata/i }).click();
     await expect(page.getByText("unreviewed", { exact: true })).toBeVisible({ timeout: 10000 });
     await page.getByRole("button", { name: /Verify & Apply/i }).click();
@@ -98,17 +98,17 @@ test.describe("PactForge CLM E2E Critical Journeys", () => {
     // 7. Navigate to Signatures, Reports, AI & Integrations routes cleanly
     await page.goto("/signatures");
     await expect(
-      page.getByRole("heading", { name: "Signature Envelopes", exact: true })
+      page.getByRole("heading", { name: "Signatures", exact: true })
     ).toBeVisible();
 
     await page.goto("/ai");
     await expect(
-      page.getByRole("heading", { name: "AI Legal Assistant & Playbooks", exact: true })
+      page.getByRole("heading", { name: "AI Review", exact: true })
     ).toBeVisible();
 
     await page.goto("/reports");
     await expect(
-      page.getByRole("heading", { name: "Exports, Saved Views & Audit Logs", exact: true })
+      page.getByRole("heading", { name: "Reports", exact: true })
     ).toBeVisible();
     await page.getByRole("button", { name: /Generate Report/i }).click();
     await expect(page.getByRole("link", { name: /Download/i }).first()).toBeVisible({
@@ -117,7 +117,7 @@ test.describe("PactForge CLM E2E Critical Journeys", () => {
 
     await page.goto("/integrations");
     await expect(
-      page.getByRole("heading", { name: "Credential Vault & Webhooks", exact: true })
+      page.getByRole("heading", { name: "Integrations", exact: true })
     ).toBeVisible();
 
     await page.goto("/workflows");

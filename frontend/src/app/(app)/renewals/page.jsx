@@ -37,11 +37,7 @@ export default function RenewalsAndNotificationsPage() {
 
   return (
     <div className="w-full space-y-6">
-      <PageHeader
-        eyebrow="Post-Execution"
-        title="Renewals, Obligations & Notifications"
-        description="Track notice deadlines, contractual deliverables, and workspace alerts."
-      />
+      <PageHeader title="Renewals" />
 
       <Tabs defaultValue="renewals">
         <div className="border-b border-border">

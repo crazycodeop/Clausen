@@ -36,8 +36,8 @@ export default function ExternalReviewPage({ params }) {
   }
 
   return (
-    <div className="min-h-screen bg-background text-foreground">
-      <header className="border-b border-border bg-background/90 backdrop-blur-md">
+    <div className="ambient-surface min-h-screen text-foreground">
+      <header className="border-b border-border/80 bg-background/92">
         <div className="mx-auto flex h-14 max-w-4xl items-center justify-between px-6">
           <div className="flex items-center gap-2.5">
             <ClausenLogo markClassName="size-6" />
@@ -62,7 +62,7 @@ export default function ExternalReviewPage({ params }) {
             </AlertDescription>
           </Alert>
         ) : reviewQuery.data ? (
-          <Card className="gap-5 py-6 shadow-[var(--shadow-sm)]">
+          <Card className="gap-5 py-6">
             <CardHeader className="px-6 pb-0">
               <div className="font-mono-meta text-xs text-muted-foreground">
                 {reviewQuery.data.contract_number}

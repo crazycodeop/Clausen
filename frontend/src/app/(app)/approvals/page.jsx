@@ -37,11 +37,7 @@ export default function ApprovalsPage() {
 
   return (
     <div className="w-full space-y-6">
-      <PageHeader
-        eyebrow="Governance Queue"
-        title="Approvals Inbox"
-        description="Review sequential and parallel contract approval requests assigned to you."
-      />
+      <PageHeader title="Approvals" />
 
       <DataTable
         searchable
@@ -117,8 +113,8 @@ export default function ApprovalsPage() {
         ]}
         rows={inboxQuery.data || []}
         loading={inboxQuery.isLoading}
-        emptyTitle="No approval requests in your inbox"
-        emptyDescription="Pending contract approvals routed to you will appear here."
+        emptyTitle="No pending approvals"
+        emptyDescription=""
       />
     </div>
   );

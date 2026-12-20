@@ -106,6 +106,8 @@ class Template(Base):
     template_format: Mapped[str] = mapped_column(String(32), nullable=False, default="tiptap")
     current_version_id: Mapped[UUID | None] = mapped_column(nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    access_scope: Mapped[str] = mapped_column(String(32), nullable=False, default="organization")
+    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_by_user_id: Mapped[UUID] = mapped_column(
         ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
     )
@@ -146,6 +148,9 @@ class TemplateVersion(Base):
     content_json: Mapped[dict] = mapped_column(JSONBType, nullable=False, default=dict)
     content_html: Mapped[str] = mapped_column(Text, nullable=False, default="")
     docx_document_version_id: Mapped[UUID | None] = mapped_column(nullable=True)
+    original_filename: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    mime_type: Mapped[str | None] = mapped_column(String(150), nullable=True)
+    change_note: Mapped[str | None] = mapped_column(Text, nullable=True)
     variables_schema: Mapped[list] = mapped_column(JSONBType, nullable=False, default=list)
     created_by_user_id: Mapped[UUID] = mapped_column(
         ForeignKey("users.id", ondelete="RESTRICT"), nullable=False

@@ -1,49 +1,35 @@
 import Link from "next/link";
-import {
-  ArrowRight,
-  CalendarClock,
-  CheckCircle2,
-  GitBranch,
-  PenLine,
-  ShieldCheck,
-  Sparkles,
-} from "lucide-react";
+import { ArrowRight, Check } from "lucide-react";
 import { ClausenLogo } from "@/components/brand-mark";
-import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
 export const metadata = {
-  title: "Enterprise Contract Lifecycle Management",
   description:
-    "Clausen helps legal, procurement, and finance teams manage contracts from drafting and negotiation to approvals, digital execution, renewals, and obligations.",
+    "Clausen helps legal, procurement, and finance teams manage contracts, counterparties, approvals, signatures, renewals, and obligations.",
 };
 
-const CAPABILITIES = [
+const AREAS = [
   {
-    icon: GitBranch,
-    title: "Configurable Lifecycles",
-    body: "Adapt contract stages, approval routing, and amendments to match how your legal, procurement, and finance teams operate.",
+    title: "Contracts & documents",
+    body: "Versioned agreements, inline PDF preview, redline comparison, and structured metadata.",
   },
   {
-    icon: Sparkles,
-    title: "Grounded Contract Intelligence",
-    body: "Extract key commercial terms, check agreements against legal playbooks, and review every finding with page-level citations.",
+    title: "Approvals & signatures",
+    body: "Configurable review workflows, threaded comments, external review links, and execution tracking.",
   },
   {
-    icon: ShieldCheck,
-    title: "Enterprise Governance",
-    body: "Isolated organization workspaces, granular role permissions, multi-factor verification, and immutable audit trails.",
+    title: "Governance & renewals",
+    body: "Counterparty directory, scoped permissions, renewal reminders, obligations, and audit logs.",
   },
 ];
 
-const WORKFLOW_PILLARS = [
-  "Versioned documents with redline comparisons",
-  "Counterparty directory & authorized signatories",
-  "Sequential and parallel approval routing",
-  "Digital signatures with completion records",
-  "Automated renewal alerts & obligations",
-  "Integrations, webhooks & scheduled exports",
+const CAPABILITIES = [
+  "Document versioning and diffing",
+  "Counterparty directory and signatories",
+  "Sequential and parallel approvals",
+  "Signature requests and archival",
+  "Renewal dates and obligations",
+  "Integrations, webhooks, and exports",
 ];
 
 export default function MarketingLandingPage() {
@@ -54,23 +40,23 @@ export default function MarketingLandingPage() {
     applicationCategory: "BusinessApplication",
     operatingSystem: "Web",
     description:
-      "Enterprise contract lifecycle management software for legal, procurement, and finance teams.",
+      "Contract management workspace for legal, procurement, and finance teams.",
   };
 
   return (
-    <div className="min-h-screen bg-background text-foreground">
+    <div className="ambient-surface min-h-screen text-foreground">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
       />
 
-      <header className="sticky top-0 z-30 border-b bg-background/80 backdrop-blur-md">
-        <div className="mx-auto flex h-14 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
+      <header className="sticky top-0 z-30 border-b border-border/80 bg-background/92">
+        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4 sm:px-6">
           <Link href="/" className="inline-flex">
             <ClausenLogo wordmarkClassName="h-[22px] w-auto" />
           </Link>
 
-          <nav className="flex items-center gap-2 sm:gap-4">
+          <nav className="flex items-center gap-2 sm:gap-3">
             <Button asChild variant="ghost" size="sm">
               <Link href="/security">Security</Link>
             </Button>
@@ -79,129 +65,68 @@ export default function MarketingLandingPage() {
             </Button>
             <Button asChild size="sm">
               <Link href="/dashboard">
-                Open Workspace
-                <ArrowRight className="size-3.5" />
+                Open workspace
+                <ArrowRight className="size-4" />
               </Link>
             </Button>
           </nav>
         </div>
       </header>
 
-      <main className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8 lg:py-20">
-        <div className="grid gap-12 lg:grid-cols-[1.15fr_0.85fr] lg:items-center">
-          <div>
-            <StatusBadge tone="neutral" dot className="mb-5 h-6 px-2.5">
-              Contract Lifecycle Management
-            </StatusBadge>
-            <h1 className="text-4xl font-semibold leading-[1.1] tracking-tight text-foreground sm:text-5xl">
-              Contract operations built for enterprise clarity.
-            </h1>
-            <p className="mt-5 max-w-xl text-base leading-relaxed text-muted-foreground">
-              Clausen brings authoring, counterparty management, structured approvals, digital execution, and obligation governance into one cohesive workspace for legal, procurement, and finance teams.
-            </p>
+      <main className="mx-auto max-w-6xl px-4 py-20 sm:px-6 lg:py-24">
+        <div className="max-w-2xl">
+          <h1 className="text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">
+            Manage contracts from draft to renewal.
+          </h1>
+          <p className="mt-4 text-[15px] leading-relaxed text-muted-foreground">
+            One workspace for agreements, counterparties, approvals, digital execution, and obligation tracking.
+          </p>
 
-            <div className="mt-8 flex flex-wrap items-center gap-3">
-              <Button asChild size="lg">
-                <Link href="/login">
-                  Sign in to Workspace
-                  <ArrowRight className="size-4" />
-                </Link>
-              </Button>
-              <Button asChild variant="outline" size="lg">
-                <Link href="/register">Create Organization</Link>
-              </Button>
-            </div>
+          <div className="mt-8 flex flex-wrap items-center gap-3">
+            <Button asChild size="lg">
+              <Link href="/login">
+                Sign in
+                <ArrowRight className="size-4" />
+              </Link>
+            </Button>
+            <Button asChild variant="outline" size="lg">
+              <Link href="/register">Create workspace</Link>
+            </Button>
           </div>
-
-          <Card className="bg-linear-to-t from-primary/5 to-card shadow-xs">
-            <CardHeader className="border-b pb-4">
-              <div className="flex items-center justify-between">
-                <CardTitle className="text-sm font-medium uppercase tracking-wider text-muted-foreground">
-                  End-to-End Lifecycle
-                </CardTitle>
-                <StatusBadge tone="neutral">Unified Suite</StatusBadge>
-              </div>
-            </CardHeader>
-            <CardContent className="divide-y p-2">
-              {[
-                {
-                  icon: PenLine,
-                  title: "Authoring & Execution",
-                  meta: "Templates, clause library, redlines & e-signatures",
-                },
-                {
-                  icon: GitBranch,
-                  title: "Configurable Routing",
-                  meta: "Conditional workflows and sequential/parallel approvals",
-                },
-                {
-                  icon: CalendarClock,
-                  title: "Renewals & Obligations",
-                  meta: "Proactive notice deadlines and deliverable ownership",
-                },
-              ].map((row) => {
-                const Icon = row.icon;
-                return (
-                  <div
-                    key={row.title}
-                    className="flex items-start gap-3.5 rounded-lg p-3.5 transition-colors hover:bg-muted/50"
-                  >
-                    <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-lg border bg-muted text-foreground">
-                      <Icon className="size-4" strokeWidth={1.75} />
-                    </span>
-                    <div>
-                      <div className="text-sm font-medium text-foreground">
-                        {row.title}
-                      </div>
-                      <div className="mt-0.5 text-xs text-muted-foreground">
-                        {row.meta}
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
-            </CardContent>
-          </Card>
         </div>
 
-        <section className="mt-16 grid gap-4 md:grid-cols-3">
-          {CAPABILITIES.map((cap) => {
-            const Icon = cap.icon;
-            return (
-              <Card key={cap.title}>
-                <CardHeader>
-                  <div className="mb-2 flex size-8 items-center justify-center rounded-lg border bg-muted text-muted-foreground">
-                    <Icon className="size-4" strokeWidth={1.75} />
-                  </div>
-                  <CardTitle>{cap.title}</CardTitle>
-                </CardHeader>
-                <CardContent className="pt-0">
-                  <CardDescription>{cap.body}</CardDescription>
-                </CardContent>
-              </Card>
-            );
-          })}
+        <section className="mt-20 grid gap-8 border-t border-border pt-12 md:grid-cols-3">
+          {AREAS.map((area) => (
+            <div key={area.title} className="space-y-1.5">
+              <h2 className="text-sm font-medium text-foreground">{area.title}</h2>
+              <p className="text-[13px] leading-relaxed text-muted-foreground">
+                {area.body}
+              </p>
+            </div>
+          ))}
         </section>
 
-        <Card className="mt-10">
-          <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <CardTitle>Built for legal, procurement, and commercial teams</CardTitle>
-            <Button asChild variant="link" size="sm">
+        <section className="mt-14 rounded-lg border border-border bg-card p-6 sm:p-8">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <h2 className="text-sm font-medium text-foreground">
+              Included across every workspace
+            </h2>
+            <Button asChild variant="link" size="sm" className="px-0">
               <Link href="/security">
-                Review Security & Governance
+                Security details
                 <ArrowRight className="size-3.5" />
               </Link>
             </Button>
-          </CardHeader>
-          <CardContent className="grid gap-3 pt-0 text-sm text-muted-foreground sm:grid-cols-2 lg:grid-cols-3">
-            {WORKFLOW_PILLARS.map((item) => (
-              <div key={item} className="flex items-start gap-2.5">
-                <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success" />
+          </div>
+          <div className="mt-5 grid gap-3 text-[13px] text-muted-foreground sm:grid-cols-2 lg:grid-cols-3">
+            {CAPABILITIES.map((item) => (
+              <div key={item} className="flex items-center gap-2">
+                <Check className="size-4 shrink-0 text-muted-foreground" strokeWidth={1.75} />
                 <span>{item}</span>
               </div>
             ))}
-          </CardContent>
-        </Card>
+          </div>
+        </section>
       </main>
     </div>
   );

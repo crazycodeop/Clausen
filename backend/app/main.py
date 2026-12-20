@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app import models as _models  # noqa: F401
 from app.core.config import settings
-from app.core.database import engine
+from app.core.database import engine, wait_for_db_ready
 from app.core.exceptions import register_exception_handlers
 from app.core.health import router as health_router
 from app.core.middleware import RequestContextMiddleware, configure_logging
@@ -24,6 +24,7 @@ from app.modules.renewals.router import router as renewals_router
 from app.modules.reports.router import router as reports_router
 from app.modules.signatures.router import router as signatures_router
 from app.modules.templates.router import router as templates_router
+from app.modules.webdav.router import router as webdav_router
 from app.modules.workflows.router import router as workflows_router
 
 
@@ -31,6 +32,7 @@ from app.modules.workflows.router import router as workflows_router
 async def lifespan(_: FastAPI):
     """Manage application startup and clean shutdown."""
     configure_logging(settings.log_level)
+    await wait_for_db_ready(attempts=3)
     yield
     await engine.dispose()
 
@@ -53,7 +55,7 @@ def create_app() -> FastAPI:
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
-        expose_headers=["X-Request-Id"],
+        expose_headers=["X-Request-Id", "DAV", "Lock-Token", "ETag", "MS-Author-Via"],
     )
 
     register_exception_handlers(app)
@@ -65,6 +67,7 @@ def create_app() -> FastAPI:
     app.include_router(contracts_router, prefix=settings.api_v1_prefix)
     app.include_router(documents_router, prefix=settings.api_v1_prefix)
     app.include_router(templates_router, prefix=settings.api_v1_prefix)
+    app.include_router(webdav_router, prefix=settings.api_v1_prefix)
     app.include_router(workflows_router, prefix=settings.api_v1_prefix)
     app.include_router(collaboration_router, prefix=settings.api_v1_prefix)
     app.include_router(notifications_router, prefix=settings.api_v1_prefix)

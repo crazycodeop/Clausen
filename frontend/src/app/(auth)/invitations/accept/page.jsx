@@ -3,7 +3,7 @@
 import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { AlertCircle, Building2, CheckCircle2 } from "lucide-react";
+import { AlertCircle, CheckCircle2 } from "lucide-react";
 import { AuthSplitLayout } from "@/components/auth/AuthSplitLayout";
 import { FormField } from "@/components/form-field";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -44,15 +44,11 @@ function AcceptInvitationInner() {
   return (
     <AuthSplitLayout>
       <div className="space-y-4">
-        <div className="flex size-10 items-center justify-center rounded-lg border border-border bg-muted/60 text-foreground">
-          {acceptedOrg ? (
-            <CheckCircle2 className="size-5 text-success" />
-          ) : (
-            <Building2 className="size-4" />
-          )}
-        </div>
-        <h1 className="text-2xl font-semibold tracking-[-0.025em] text-foreground">
-          {acceptedOrg ? `Joined ${acceptedOrg.name}` : "Accept workspace invitation"}
+        {acceptedOrg ? (
+          <CheckCircle2 className="size-6 text-success" strokeWidth={1.75} />
+        ) : null}
+        <h1 className="text-xl font-semibold tracking-tight text-foreground">
+          {acceptedOrg ? `Joined ${acceptedOrg.name}` : "Accept invitation"}
         </h1>
 
         {error ? (

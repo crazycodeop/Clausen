@@ -143,6 +143,9 @@ class ContractCreateRequest(BaseModel):
     parties: list[ContractPartyInput] = Field(default_factory=list)
     contacts: list[ContractContactInput] = Field(default_factory=list)
     tags: list[str] = Field(default_factory=list)
+    template_id: UUID | None = None
+    template_variables: dict[str, Any] = Field(default_factory=dict)
+    generate_draft_format: str = Field(default="docx", pattern="^(docx|pdf)$")
 
 
 class ContractUpdateRequest(BaseModel):
@@ -204,6 +207,9 @@ class ContractItem(BaseModel):
     department_id: UUID | None
     primary_document_id: UUID | None
     template_id: UUID | None
+    source_template_version_id: UUID | None = None
+    source_template_name: str | None = None
+    source_template_version_number: int | None = None
     contract_value: Decimal | None
     currency: str
     effective_date: date | None

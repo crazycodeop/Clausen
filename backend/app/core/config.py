@@ -5,7 +5,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    """Application settings loaded from environment variables."""
+    """Application settings loaded from environment variables (platform-agnostic)."""
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     capability_heavy_doc_processing: bool = True
 
     api_v1_prefix: str = "/api/v1"
+    public_api_url: str = "http://localhost:8000"
     cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:3000"])
     frontend_url: str = "http://localhost:3000"
 
@@ -39,13 +40,22 @@ class Settings(BaseSettings):
     google_redirect_uri: str = "http://localhost:3000/auth/google/callback"
 
     database_url: str = "postgresql+psycopg://clm_admin:clm_dev_password@localhost:5432/clm_db"
-    db_pool_size: int = 5
-    db_max_overflow: int = 5
+    db_pool_size: int = 3
+    db_max_overflow: int = 3
+    db_pool_timeout: int = 15
+    db_pool_recycle: int = 300
+    db_connect_timeout: int = 10
+    db_retry_attempts: int = 3
 
-    redis_url: str = "redis://localhost:6379/0"
-    celery_broker_url: str = "redis://localhost:6379/1"
-    celery_result_backend: str = "redis://localhost:6379/2"
+    # Redis is optional and deferred in initial Railway Free deployments.
+    # Leave unset (None) to auto-enable in 'full' mode when REDIS_URL is provided.
+    redis_enabled: bool | None = None
+    redis_url: str | None = None
+    celery_broker_url: str | None = None
+    celery_result_backend: str | None = None
 
+    # Persistent object storage (S3-compatible: Railway Buckets, R2, S3, B2, RustFS).
+    storage_backend: Literal["s3"] = "s3"
     s3_endpoint_url: str | None = "http://localhost:9000"
     s3_public_endpoint_url: str | None = "http://localhost:9000"
     s3_access_key_id: str = "minioadmin"
@@ -61,20 +71,38 @@ class Settings(BaseSettings):
     smtp_use_tls: bool = False
     resend_api_key: str | None = None
     brevo_api_key: str | None = None
-    email_from_address: str = "noreply@pactforge.local"
+    email_from_address: str = "noreply@clausen.app"
     email_from_name: str = "Clausen"
+
+    # WebDAV editing session defaults
+    webdav_token_ttl_minutes: int = 120
+    webdav_lock_timeout_seconds: int = 1800
+    webdav_max_upload_bytes: int = 25 * 1024 * 1024
 
     ai_default_llm_provider: str = "groq"
     ai_default_chat_model: str = "openai/gpt-oss-20b"
     ai_default_extraction_model: str = "openai/gpt-oss-120b"
     ai_default_embedding_provider: str | None = None
     ai_default_embedding_model: str | None = None
+    groq_api_key: str | None = None
+
+    @computed_field
+    @property
+    def is_redis_configured(self) -> bool:
+        """True when Redis is enabled (or implicit in full mode) and a URL is configured."""
+        if self.redis_enabled is False:
+            return False
+        if self.redis_enabled is True:
+            return bool(self.redis_url)
+        return bool(self.runtime_mode == "full" and self.redis_url)
 
     @computed_field
     @property
     def is_celery_enabled(self) -> bool:
-        """Celery workers are active only in full runtime mode."""
-        return self.runtime_mode == "full"
+        """Celery workers are active only in full runtime mode with Redis broker."""
+        return bool(
+            self.runtime_mode == "full" and self.is_redis_configured and self.celery_broker_url
+        )
 
 
 def get_settings() -> Settings:

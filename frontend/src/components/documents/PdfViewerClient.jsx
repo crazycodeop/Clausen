@@ -88,7 +88,7 @@ export default function PdfViewerClient({ url, fallbackText = "" }) {
           </Button>
         </div>
       </div>
-      <div className="overflow-auto rounded-md border border-border bg-white p-2 shadow-[var(--shadow-sm)]">
+      <div className="overflow-auto rounded-lg border border-border bg-white p-2 shadow-[var(--shadow-xs)]">
         <canvas ref={canvasRef} className="mx-auto block" />
       </div>
     </div>

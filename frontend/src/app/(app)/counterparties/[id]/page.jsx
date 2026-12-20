@@ -108,25 +108,26 @@ export default function CounterpartyDetailPage({ params }) {
       </Breadcrumb>
 
       {cp ? (
-        <Card className="py-5 shadow-[var(--shadow-sm)]">
-          <CardContent className="px-5">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="text-2xl font-semibold tracking-[-0.025em] text-foreground">
-                {cp.legal_name}
-              </h1>
-              <StatusBadge tone="neutral">{cp.organization_type}</StatusBadge>
-              <StatusPill
-                status={cp.status}
-                tone={cp.status === "active" ? "success" : "neutral"}
-              />
-            </div>
-            <div className="mt-2.5 flex flex-wrap gap-5 font-mono-meta text-xs text-muted-foreground">
-              <span>GSTIN: {cp.gstin || "—"}</span>
-              <span>PAN: {cp.pan || "—"}</span>
-              <span>Country: {cp.country_code || "—"}</span>
-            </div>
-          </CardContent>
-        </Card>
+        <div className="rounded-lg border border-border bg-card p-5">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-xl font-semibold tracking-tight text-foreground">
+              {cp.legal_name}
+            </h1>
+            <StatusBadge tone="neutral" className="capitalize">
+              {cp.organization_type}
+            </StatusBadge>
+            <StatusPill
+              status={cp.status}
+              tone={cp.status === "active" ? "success" : "neutral"}
+              className="capitalize"
+            />
+          </div>
+          <div className="mt-2 flex flex-wrap gap-5 font-mono-meta text-xs text-muted-foreground">
+            <span>GSTIN: {cp.gstin || "—"}</span>
+            <span>PAN: {cp.pan || "—"}</span>
+            <span>Country: {cp.country_code || "—"}</span>
+          </div>
+        </div>
       ) : null}
 
       <Tabs defaultValue="contacts">
@@ -138,10 +139,10 @@ export default function CounterpartyDetailPage({ params }) {
         </div>
 
         <TabsContent value="contacts" className="mt-4 space-y-5">
-          <Card className="gap-4 py-5 shadow-[var(--shadow-sm)]">
+          <Card className="gap-4 py-5">
             <CardHeader className="px-5 pb-0">
-              <CardTitle className="text-sm font-semibold">
-                Add Point of Contact / Signatory
+              <CardTitle className="text-sm font-medium">
+                Add contact
               </CardTitle>
             </CardHeader>
             <CardContent className="px-5">

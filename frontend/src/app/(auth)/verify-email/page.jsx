@@ -60,18 +60,16 @@ function VerifyEmailInner() {
   return (
     <AuthSplitLayout>
       <div className="space-y-4">
-        <div className="flex size-10 items-center justify-center rounded-lg border border-border bg-muted/60">
-          {status === "verified" ? (
-            <CheckCircle2 className="size-5 text-success" />
-          ) : status === "error" ? (
-            <XCircle className="size-5 text-destructive" />
-          ) : (
-            <MailCheck className="size-5 text-foreground" />
-          )}
-        </div>
+        {status === "verified" ? (
+          <CheckCircle2 className="size-6 text-success" strokeWidth={1.75} />
+        ) : status === "error" ? (
+          <XCircle className="size-6 text-destructive" strokeWidth={1.75} />
+        ) : (
+          <MailCheck className="size-6 text-muted-foreground" strokeWidth={1.75} />
+        )}
 
-        <div className="space-y-1.5">
-          <h1 className="text-2xl font-semibold tracking-[-0.025em] text-foreground">
+        <div className="space-y-1">
+          <h1 className="text-xl font-semibold tracking-tight text-foreground">
             {status === "verified"
               ? "Email verified"
               : status === "error"

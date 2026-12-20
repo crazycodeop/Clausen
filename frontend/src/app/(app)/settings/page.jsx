@@ -153,7 +153,7 @@ export default function SettingsPage() {
       setEnrollment(null);
       setTotpCode("");
       await refreshSession();
-      notify({ title: "Two-factor authentication enabled", tone: "success" });
+      notify({ title: "Two factor authentication enabled", tone: "success" });
     } catch (err) {
       notify({ title: "Verification failed", description: err.message, tone: "danger" });
     }
@@ -170,7 +170,7 @@ export default function SettingsPage() {
       setDisableForm({ password: "", code: "" });
       setRecoveryCodes([]);
       await refreshSession();
-      notify({ title: "Two-factor authentication disabled", tone: "info" });
+      notify({ title: "Two factor authentication disabled", tone: "info" });
     } catch (err) {
       notify({ title: "Failed to disable MFA", description: err.message, tone: "danger" });
     }
@@ -240,7 +240,7 @@ export default function SettingsPage() {
 
   if (!isAuthenticated) {
     return (
-      <Card className="mx-auto max-w-lg py-8 text-center shadow-[var(--shadow-sm)]">
+      <Card className="mx-auto max-w-lg py-8 text-center">
         <CardContent className="space-y-3 px-6">
           <h1 className="text-lg font-semibold">Sign in required</h1>
           <p className="text-sm text-muted-foreground">
@@ -257,12 +257,10 @@ export default function SettingsPage() {
   return (
     <div className="w-full space-y-6">
       <PageHeader
-        eyebrow="Administration"
-        title="Workspace & Security Settings"
-        description="Manage account authentication, active sessions, organization preferences, departments, and team permissions."
+        title="Settings"
         actions={
           <Button variant="outline" size="sm" onClick={logoutAll}>
-            <LogOut className="size-3.5" />
+            <LogOut className="size-4" />
             Sign Out All Devices
           </Button>
         }
@@ -280,11 +278,11 @@ export default function SettingsPage() {
         </div>
 
         <TabsContent value="security" className="mt-4 space-y-6">
-          <Card className="gap-4 py-5 shadow-[var(--shadow-sm)]">
+          <Card className="gap-4 py-5">
             <CardHeader className="flex flex-row items-center justify-between px-5 pb-0">
-              <CardTitle className="flex items-center gap-2 text-sm font-semibold">
+              <CardTitle className="flex items-center gap-2 text-sm font-medium">
                 <ShieldCheck className="size-4 text-muted-foreground" />
-                Two-Factor Authentication
+                Two Factor Authentication
               </CardTitle>
               <StatusPill
                 status={user?.mfa_enabled ? "Enabled" : "Disabled"}
@@ -296,11 +294,11 @@ export default function SettingsPage() {
               {!user?.mfa_enabled && !enrollment ? (
                 <div className="flex flex-wrap items-center justify-between gap-4">
                   <p className="text-xs text-muted-foreground">
-                    Protect your account with an authenticator app and single-use recovery codes.
+                    Protect your account with an authenticator app and one time recovery codes.
                   </p>
                   <Button size="sm" onClick={handleStartMfaEnroll}>
                     <KeyRound className="size-3.5" />
-                    Enable Two-Factor Auth
+                    Enable Two Factor Auth
                   </Button>
                 </div>
               ) : null}
@@ -338,7 +336,7 @@ export default function SettingsPage() {
                 <Alert className="border-warning/40 bg-warning-subtle text-foreground">
                   <AlertTriangle className="size-4 text-warning" />
                   <AlertTitle className="text-xs font-semibold">
-                    Save these single-use recovery codes (shown once):
+                    Save these one time recovery codes (shown once):
                   </AlertTitle>
                   <AlertDescription className="mt-2 grid grid-cols-2 gap-1.5 sm:grid-cols-5">
                     {recoveryCodes.map((c) => (
@@ -457,6 +455,7 @@ export default function SettingsPage() {
                       <StatusPill
                         status={row.outcome}
                         tone={row.outcome === "success" ? "success" : "warning"}
+                        className="capitalize"
                       />
                     ),
                   },
@@ -476,9 +475,9 @@ export default function SettingsPage() {
         <TabsContent value="organization" className="mt-4 space-y-5">
           <div className="grid gap-5 lg:grid-cols-2">
             {orgQuery.data ? (
-              <Card className="gap-4 py-5 shadow-[var(--shadow-sm)]">
+              <Card className="gap-4 py-5">
                 <CardHeader className="flex flex-row items-center justify-between px-5 pb-0">
-                  <CardTitle className="flex items-center gap-2 text-sm font-semibold">
+                  <CardTitle className="flex items-center gap-2 text-sm font-medium">
                     <Building2 className="size-4 text-muted-foreground" />
                     {orgQuery.data.name}
                   </CardTitle>
@@ -505,10 +504,10 @@ export default function SettingsPage() {
               </Card>
             ) : null}
 
-            <Card className="gap-3 py-5 shadow-[var(--shadow-sm)]">
+            <Card className="gap-3 py-5">
               <CardHeader className="px-5 pb-0">
-                <CardTitle className="text-sm font-semibold">
-                  Create Additional Organization Workspace
+                <CardTitle className="text-sm font-medium">
+                  New workspace
                 </CardTitle>
               </CardHeader>
               <CardContent className="px-5">
@@ -672,9 +671,9 @@ export default function SettingsPage() {
 
         <TabsContent value="rbac" className="mt-4 space-y-6">
           <div className="grid gap-6 xl:grid-cols-2">
-            <Card className="gap-3 py-5 shadow-[var(--shadow-sm)]">
+            <Card className="gap-3 py-5">
               <CardHeader className="px-5 pb-0">
-                <CardTitle className="text-sm font-semibold">Create Custom Role</CardTitle>
+                <CardTitle className="text-sm font-medium">Create custom role</CardTitle>
               </CardHeader>
               <CardContent className="px-5">
                 <form
@@ -744,10 +743,10 @@ export default function SettingsPage() {
               </CardContent>
             </Card>
 
-            <Card className="gap-3 py-5 shadow-[var(--shadow-sm)]">
+            <Card className="gap-3 py-5">
               <CardHeader className="px-5 pb-0">
-                <CardTitle className="text-sm font-semibold">
-                  Assign Role (Org-Wide or Department-Scoped)
+                <CardTitle className="text-sm font-medium">
+                  Assign role
                 </CardTitle>
               </CardHeader>
               <CardContent className="px-5">
@@ -808,7 +807,7 @@ export default function SettingsPage() {
                       onChange={(e) => setAssignDeptId(e.target.value)}
                     >
                       <NativeSelectOption value="">
-                        Org-Wide (All Departments)
+                        All Departments
                       </NativeSelectOption>
                       {(deptsQuery.data || []).map((d) => (
                         <NativeSelectOption key={d.id} value={d.id}>
@@ -869,7 +868,7 @@ export default function SettingsPage() {
                     <StatusBadge tone={a.department_id ? "accent" : "neutral"}>
                       {a.department_id
                         ? `Dept ${a.department_id.slice(0, 8)}`
-                        : "Org-Wide"}
+                        : "All Departments"}
                     </StatusBadge>
                   ),
                 },

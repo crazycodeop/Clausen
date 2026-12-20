@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { BookOpenCheck, FileCheck2, MessageSquareText, Send, Sparkles } from "lucide-react";
+import { BookOpenCheck, FileCheck2, MessageSquareText, PenLine, Send } from "lucide-react";
 import { DataTable } from "@/components/data-table";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge } from "@/components/status-badge";
@@ -71,7 +71,7 @@ export default function AIWorkspacePage() {
           body: JSON.stringify({
             scope_type: selectedContractId ? "contract" : "repository",
             contract_id: selectedContractId || null,
-            title: "Contract Intelligence Session",
+            title: "Review session",
           }),
         });
         convId = conv.id;
@@ -155,18 +155,17 @@ export default function AIWorkspacePage() {
   return (
     <div className="w-full space-y-6">
       <PageHeader
-        eyebrow="Contract Intelligence"
-        title="AI Legal Assistant & Playbooks"
-        description="Grounded Q&A with page citations, guided clause drafting, and human-verified risk playbooks."
+        title="AI Review"
+        description="Review cited excerpts, playbooks, and clause drafts."
         actions={
           cfg ? (
-            <div className="rounded-md border border-border bg-card px-3 py-1.5 text-xs shadow-[var(--shadow-sm)]">
-              <span className="font-mono-meta font-semibold text-foreground">
+            <div className="rounded-md border border-border bg-card px-3 py-1.5 text-xs">
+              <span className="font-mono-meta font-medium text-foreground">
                 {cfg.llm_provider}
               </span>
               <span className="mx-2 text-muted-foreground">·</span>
               <span className="font-mono-meta text-muted-foreground">
-                {cfg.tokens_used_current_month.toLocaleString()} usage units
+                {cfg.tokens_used_current_month.toLocaleString()} tokens
               </span>
             </div>
           ) : null
@@ -178,15 +177,15 @@ export default function AIWorkspacePage() {
           <TabsList variant="line" className="h-10">
             <TabsTrigger value="qa">
               <MessageSquareText className="size-4" strokeWidth={1.75} />
-              Page-Cited RAG Q&A
+              Q&A
             </TabsTrigger>
             <TabsTrigger value="playbooks">
-              <BookOpenCheck className="size-3.5" />
-              Review Playbooks
+              <BookOpenCheck className="size-4" strokeWidth={1.75} />
+              Playbooks
             </TabsTrigger>
             <TabsTrigger value="draft">
-              <Sparkles className="size-3.5" />
-              Clause Drafter
+              <PenLine className="size-4" strokeWidth={1.75} />
+              Clause Draft
             </TabsTrigger>
           </TabsList>
         </div>
@@ -201,7 +200,7 @@ export default function AIWorkspacePage() {
             className="w-full max-w-md"
           >
             <NativeSelectOption value="">
-              All Repository Contracts (Organization-Wide)
+              All organization contracts
             </NativeSelectOption>
             {(contractsQuery.data?.items || []).map((c) => (
               <NativeSelectOption key={c.id} value={c.id}>
@@ -210,13 +209,13 @@ export default function AIWorkspacePage() {
             ))}
           </NativeSelect>
 
-          <Card className="gap-4 py-5 shadow-[var(--shadow-sm)]">
+          <Card className="gap-4 py-5">
             <CardContent className="space-y-4 px-5">
               <ScrollArea className="max-h-[420px] pr-2">
                 <div className="space-y-3">
                   {(messagesQuery.data || []).length === 0 ? (
-                    <p className="py-8 text-sm text-muted-foreground">
-                      Ask about indemnity caps, termination notice windows, or renewal terms to retrieve cited contract excerpts.
+                    <p className="py-8 text-xs text-muted-foreground">
+                      Ask a question about indemnity, termination notice, or renewal terms.
                     </p>
                   ) : (
                     (messagesQuery.data || []).map((m) => (
@@ -267,10 +266,10 @@ export default function AIWorkspacePage() {
         </TabsContent>
 
         <TabsContent value="playbooks" className="mt-4 space-y-5">
-          <Card className="py-4 shadow-[var(--shadow-sm)]">
+          <Card className="py-4">
             <CardContent className="flex flex-wrap items-center gap-3 px-4">
               <span className="text-xs font-medium text-muted-foreground">
-                Target Contract for Playbook Evaluation:
+                Target contract:
               </span>
               <NativeSelect
                 value={selectedContractId}
@@ -287,7 +286,7 @@ export default function AIWorkspacePage() {
             </CardContent>
           </Card>
 
-          <Card className="py-5 shadow-[var(--shadow-sm)]">
+          <Card className="py-5">
             <CardContent className="px-5">
               <form
                 onSubmit={handleCreatePlaybook}
@@ -358,10 +357,10 @@ export default function AIWorkspacePage() {
           />
 
           {playbookRunResult ? (
-            <Card className="gap-3 py-5 shadow-[var(--shadow-sm)]">
+            <Card className="gap-3 py-5">
               <CardHeader className="flex flex-row items-center justify-between px-5 pb-0">
-                <CardTitle className="text-sm font-semibold text-foreground">
-                  Latest Playbook Evaluation Results
+                <CardTitle className="text-sm font-medium text-foreground">
+                  Evaluation results
                 </CardTitle>
                 <StatusBadge tone="neutral">
                   {playbookRunResult.verification_status || "unreviewed"}
@@ -389,11 +388,11 @@ export default function AIWorkspacePage() {
         </TabsContent>
 
         <TabsContent value="draft" className="mt-4 space-y-4">
-          <Card className="py-5 shadow-[var(--shadow-sm)]">
+          <Card className="py-5">
             <CardContent className="px-5">
               <form onSubmit={handleDraft} className="space-y-3">
-                <Label htmlFor="draft-prompt" className="text-sm font-medium text-foreground">
-                  Clause or Contract Drafting Brief
+                <Label htmlFor="draft-prompt" className="text-xs font-medium text-foreground">
+                  Drafting brief
                 </Label>
                 <Textarea
                   id="draft-prompt"
@@ -403,18 +402,18 @@ export default function AIWorkspacePage() {
                   placeholder="Draft a mutual confidentiality clause with a 3-year survival period..."
                 />
                 <Button type="submit" size="sm">
-                  <Sparkles className="size-3.5" />
-                  Generate Draft
+                  <PenLine className="size-4" />
+                  Generate draft
                 </Button>
               </form>
             </CardContent>
           </Card>
 
           {draftResult ? (
-            <Card className="gap-2.5 py-5 shadow-[var(--shadow-sm)]">
+            <Card className="gap-2.5 py-5">
               <CardHeader className="px-5 pb-0">
-                <CardTitle className="text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
-                  Draft Output ({draftResult.model_used})
+                <CardTitle className="text-xs font-medium text-muted-foreground">
+                  Draft output ({draftResult.model_used})
                 </CardTitle>
               </CardHeader>
               <CardContent className="px-5">

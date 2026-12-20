@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 
 const TONE_CLASSES = {
   neutral:
-    "border-border bg-secondary text-[#4b5461] dark:text-secondary-foreground",
+    "border-border bg-secondary/80 text-secondary-foreground",
   accent:
     "border-brand-border bg-brand-accent-muted text-brand-accent-foreground",
   success:
@@ -17,7 +17,7 @@ const TONE_CLASSES = {
 };
 
 const DOT_CLASSES = {
-  neutral: "bg-[#89919d]",
+  neutral: "bg-muted-foreground/70",
   accent: "bg-brand-accent",
   success: "bg-success",
   warning: "bg-warning",
@@ -36,7 +36,7 @@ export function StatusBadge({
     <Badge
       variant="outline"
       className={cn(
-        "h-[22px] gap-1.5 rounded-[5px] px-2 py-0 text-[11px] font-medium leading-none tracking-[0.005em]",
+        "h-[22px] gap-1.5 rounded-md px-2 py-0 text-[11px] font-medium leading-none",
         TONE_CLASSES[tone] || TONE_CLASSES.neutral,
         className
       )}

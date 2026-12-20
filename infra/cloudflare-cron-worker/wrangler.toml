@@ -1,12 +1,13 @@
-name = "pactforge-clm-cron-drainer"
+name = "clausen-cron-drainer"
 main = "src/index.js"
 compatibility_date = "2026-01-01"
 
 [triggers]
-crons = ["*/10 * * * *"]
+# Runs every 15 minutes to drain PostgreSQL background_jobs, outbox emails, renewals, and SLAs
+crons = ["*/15 * * * *"]
 
 [vars]
-API_BASE_URL = "https://pactforge-clm-api.onrender.com/api/v1"
+API_BASE_URL = "https://<your-railway-api-domain>/api/v1"
 
-# Configure encrypted secrets via:
+# Configure encrypted secret via:
 #   npx wrangler secret put INTERNAL_CRON_SECRET

@@ -3,7 +3,7 @@
 import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { AlertCircle, CheckCircle2, Eye, EyeOff, KeyRound } from "lucide-react";
+import { AlertCircle, CheckCircle2, Eye, EyeOff } from "lucide-react";
 import { AuthSplitLayout } from "@/components/auth/AuthSplitLayout";
 import { FormField } from "@/components/form-field";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -44,14 +44,10 @@ function ResetPasswordInner() {
   return (
     <AuthSplitLayout>
       <div className="space-y-4">
-        <div className="flex size-10 items-center justify-center rounded-lg border border-border bg-muted/60 text-foreground">
-          {done ? (
-            <CheckCircle2 className="size-5 text-success" />
-          ) : (
-            <KeyRound className="size-4" />
-          )}
-        </div>
-        <h1 className="text-2xl font-semibold tracking-[-0.025em] text-foreground">
+        {done ? (
+          <CheckCircle2 className="size-6 text-success" strokeWidth={1.75} />
+        ) : null}
+        <h1 className="text-xl font-semibold tracking-tight text-foreground">
           {done ? "Password updated" : "Choose a new password"}
         </h1>
 

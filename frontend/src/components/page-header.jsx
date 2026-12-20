@@ -11,7 +11,6 @@ import {
 import { cn } from "@/lib/utils";
 
 export function PageHeader({
-  eyebrow,
   title,
   description,
   breadcrumbs = [],
@@ -25,7 +24,7 @@ export function PageHeader({
         className
       )}
     >
-      <div className="min-w-0 space-y-1">
+      <div className="min-w-0 space-y-0.5">
         {breadcrumbs.length > 0 ? (
           <Breadcrumb className="mb-1">
             <BreadcrumbList className="text-xs">
@@ -46,14 +45,11 @@ export function PageHeader({
             </BreadcrumbList>
           </Breadcrumb>
         ) : null}
-        {eyebrow ? (
-          <p className="text-xs font-medium text-muted-foreground">{eyebrow}</p>
-        ) : null}
-        <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+        <h1 className="text-xl font-semibold tracking-tight text-foreground sm:text-[22px]">
           {title}
         </h1>
         {description ? (
-          <p className="max-w-3xl text-sm text-muted-foreground">
+          <p className="max-w-2xl text-[13px] text-muted-foreground">
             {description}
           </p>
         ) : null}

@@ -97,11 +97,7 @@ export default function ReportsPage() {
 
   return (
     <div className="w-full space-y-6">
-      <PageHeader
-        eyebrow="Reporting & Compliance"
-        title="Exports, Saved Views & Audit Logs"
-        description="Generate CSV and PDF portfolio reports and inspect the immutable append-only audit trail."
-      />
+      <PageHeader title="Reports" />
 
       <Tabs defaultValue="exports">
         <div className="border-b border-border">
@@ -122,7 +118,7 @@ export default function ReportsPage() {
         </div>
 
         <TabsContent value="exports" className="mt-4 space-y-5">
-          <Card className="py-5 shadow-[var(--shadow-sm)]">
+          <Card className="py-5">
             <CardContent className="px-5">
               <form onSubmit={handleGenerateExport} className="grid gap-4 sm:grid-cols-3">
                 <FormField label="Dataset" htmlFor="report-dataset">
@@ -199,13 +195,13 @@ export default function ReportsPage() {
         </TabsContent>
 
         <TabsContent value="filters" className="mt-4 space-y-5">
-          <Card className="py-5 shadow-[var(--shadow-sm)]">
+          <Card className="py-5">
             <CardContent className="px-5">
               <form onSubmit={handleCreateFilter} className="grid gap-3 sm:grid-cols-3">
                 <Input
                   value={filterName}
                   onChange={(e) => setFilterName(e.target.value)}
-                  placeholder="View name (e.g. High-Value MSAs)"
+                  placeholder="View name (e.g. High value MSAs)"
                   required
                 />
                 <Input

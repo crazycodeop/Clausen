@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, CheckCircle2, PenLine, Send, ShieldAlert, XCircle } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Send, ShieldAlert, XCircle } from "lucide-react";
 import { DataTable } from "@/components/data-table";
 import { FormField } from "@/components/form-field";
 import { PageHeader } from "@/components/page-header";
@@ -28,7 +28,7 @@ export default function SignaturesPage() {
   const [signerName, setSignerName] = useState("");
   const [signerEmail, setSignerEmail] = useState("");
   const [providerCode, setProviderCode] = useState("sandbox");
-  const [providerName, setProviderName] = useState("Built-in Sandbox Signer");
+  const [providerName, setProviderName] = useState("Sandbox Signer");
 
   const providersQuery = useQuery({
     queryKey: ["signature-providers", activeOrganizationId],
@@ -149,23 +149,20 @@ export default function SignaturesPage() {
   return (
     <div className="w-full space-y-6">
       <PageHeader
-        eyebrow="Digital Execution"
-        title="Signature Envelopes"
-        description="Route contracts for sequential or parallel execution with signed PDF and completion certificate archival."
+        title="Signatures"
         actions={
           <StatusBadge tone="warning" className="h-6 px-2.5">
             <AlertTriangle className="size-3" />
-            Sandbox envelopes display non-binding legal disclaimers
+            Sandbox envelopes are test only
           </StatusBadge>
         }
       />
 
       <div className="grid gap-6 xl:grid-cols-3 xl:items-start">
-        <Card className="gap-4 py-5 shadow-[var(--shadow-sm)] xl:col-span-2">
+        <Card className="gap-4 py-5 xl:col-span-2">
           <CardHeader className="px-5 pb-0">
-            <CardTitle className="flex items-center gap-2 text-sm font-semibold text-foreground">
-              <PenLine className="size-4 text-primary" strokeWidth={1.75} />
-              Send Signature Request
+            <CardTitle className="text-sm font-medium text-foreground">
+              New signature request
             </CardTitle>
           </CardHeader>
           <CardContent className="px-5">
@@ -256,10 +253,10 @@ export default function SignaturesPage() {
           </CardContent>
         </Card>
 
-        <Card className="gap-4 py-5 shadow-[var(--shadow-sm)]">
+        <Card className="gap-4 py-5">
           <CardHeader className="px-5 pb-0">
-            <CardTitle className="text-sm font-semibold text-foreground">
-              Signature Providers
+            <CardTitle className="text-sm font-medium text-foreground">
+              Providers
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4 px-5">
@@ -295,18 +292,21 @@ export default function SignaturesPage() {
               </Button>
             </form>
 
-            <Separator />
-
-            <div className="space-y-2">
-              {(providersQuery.data || []).map((p) => (
-                <div key={p.id} className="flex items-center justify-between text-xs">
-                  <span className="font-medium text-foreground">{p.display_name}</span>
-                  <StatusBadge tone={p.environment === "sandbox" ? "warning" : "info"}>
-                    {p.provider_code}
-                  </StatusBadge>
+            {(providersQuery.data || []).length > 0 ? (
+              <>
+                <Separator />
+                <div className="space-y-2">
+                  {(providersQuery.data || []).map((p) => (
+                    <div key={p.id} className="flex items-center justify-between text-xs">
+                      <span className="font-medium text-foreground">{p.display_name}</span>
+                      <StatusBadge tone={p.environment === "sandbox" ? "warning" : "info"}>
+                        {p.provider_code}
+                      </StatusBadge>
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
+              </>
+            ) : null}
           </CardContent>
         </Card>
       </div>
@@ -384,8 +384,8 @@ export default function SignaturesPage() {
         ]}
         rows={requestsQuery.data || []}
         loading={requestsQuery.isLoading}
-        emptyTitle="No signature envelopes sent yet"
-        emptyDescription="Select a contract and document above to dispatch your first signature request."
+        emptyTitle="No signature requests"
+        emptyDescription=""
       />
     </div>
   );

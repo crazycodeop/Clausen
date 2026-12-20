@@ -76,7 +76,7 @@ export default function LoginPage() {
       if (data.status === "mfa_required") {
         setMfaChallengeToken(data.mfa_challenge_token);
         notify({
-          title: "Two-factor verification required",
+          title: "Two factor verification required",
           description: "Enter the 6-digit code from your authenticator app.",
           tone: "info",
         });
@@ -129,14 +129,14 @@ export default function LoginPage() {
   return (
     <AuthSplitLayout>
       <div>
-        <div className="space-y-1.5">
-          <h1 className="text-2xl font-semibold tracking-[-0.025em] text-foreground">
-            {mfaChallengeToken ? "Verify two-factor code" : "Sign in to your workspace"}
+        <div className="space-y-1">
+          <h1 className="text-xl font-semibold tracking-tight text-foreground">
+            {mfaChallengeToken ? "Two factor verification" : "Sign in"}
           </h1>
-          <p className="text-sm text-muted-foreground">
+          <p className="text-[13px] text-muted-foreground">
             {mfaChallengeToken
-              ? "Enter a 6-digit authenticator code or single-use recovery code to continue."
-              : "Access your organization contracts, approvals, and documents."}
+              ? "Enter your authenticator or recovery code."
+              : "Enter your work email and password."}
           </p>
         </div>
 

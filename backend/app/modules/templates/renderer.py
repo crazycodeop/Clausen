@@ -17,6 +17,29 @@ def extract_placeholders(text: str) -> list[str]:
     return list(dict.fromkeys(_PLACEHOLDER_RE.findall(text or "")))
 
 
+def extract_placeholders_from_docx(data: bytes) -> tuple[list[str], str]:
+    """Extract placeholders and readable text across DOCX paragraphs, tables, and headers."""
+    doc = DocxDocument(io.BytesIO(data))
+    chunks: list[str] = []
+    for p in doc.paragraphs:
+        if p.text:
+            chunks.append(p.text)
+    for table in doc.tables:
+        for row in table.rows:
+            for cell in row.cells:
+                if cell.text:
+                    chunks.append(cell.text)
+    for section in doc.sections:
+        for p in section.header.paragraphs:
+            if p.text:
+                chunks.append(p.text)
+        for p in section.footer.paragraphs:
+            if p.text:
+                chunks.append(p.text)
+    full_text = "\n".join(chunks)
+    return extract_placeholders(full_text), full_text
+
+
 def tiptap_json_to_text(node: dict[str, Any] | list | str | None) -> str:
     """Convert TipTap ProseMirror JSON tree into clean paragraph-separated plain text."""
     if node is None:

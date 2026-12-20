@@ -109,10 +109,10 @@ export function FileDropzone({ contractId = null, existingDocumentId = null, onU
         processFile(e.dataTransfer.files?.[0]);
       }}
       className={cn(
-        "rounded-[8px] border border-dashed p-6 text-center transition-colors",
+        "rounded-lg border border-dashed px-6 py-7 text-center transition-colors",
         dragging
-          ? "border-primary bg-brand-accent-muted/60"
-          : "border-input bg-card hover:border-primary/50 hover:bg-brand-accent-muted/20"
+          ? "border-primary bg-accent/60"
+          : "border-input bg-card hover:border-foreground/30 hover:bg-surface-subtle"
       )}
     >
       <input
@@ -122,14 +122,12 @@ export function FileDropzone({ contractId = null, existingDocumentId = null, onU
         accept=".pdf,.docx,.txt,.md,.csv,.png,.jpg,.jpeg"
         onChange={(e) => processFile(e.target.files?.[0])}
       />
-      <div className="mx-auto flex size-11 items-center justify-center rounded-[8px] border border-border bg-secondary/80">
-        <UploadCloud className="size-6 text-muted-foreground" strokeWidth={1.6} />
-      </div>
-      <p className="mt-3 text-xs font-medium text-foreground">
-        {existingDocumentId ? "Upload a new version" : "Drop a PDF, DOCX, or TXT file here"}
+      <UploadCloud className="mx-auto size-6 text-muted-foreground/75" strokeWidth={1.5} />
+      <p className="mt-2.5 text-[13px] font-medium text-foreground">
+        {existingDocumentId ? "Upload new version" : "Drop a file or browse"}
       </p>
-      <p className="mt-1 text-[11px] text-muted-foreground">
-        Encrypted upload with integrity verification and automatic text indexing
+      <p className="mt-1 text-xs text-muted-foreground">
+        PDF, DOCX, TXT, CSV, or image
       </p>
       {progress > 0 ? (
         <div className="mx-auto mt-3 w-52">

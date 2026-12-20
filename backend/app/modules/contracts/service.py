@@ -255,6 +255,19 @@ async def _hydrate_contract_item(db: AsyncSession, contract: Contract) -> Contra
         .all()
     )
 
+    source_template_name = None
+    source_template_version_number = None
+    if contract.template_id:
+        from app.modules.templates.models import Template, TemplateVersion
+
+        tmpl = await db.get(Template, contract.template_id)
+        if tmpl:
+            source_template_name = tmpl.name
+        if contract.source_template_version_id:
+            tver = await db.get(TemplateVersion, contract.source_template_version_id)
+            if tver:
+                source_template_version_number = tver.version_number
+
     return ContractItem(
         id=contract.id,
         organization_id=contract.organization_id,
@@ -271,6 +284,9 @@ async def _hydrate_contract_item(db: AsyncSession, contract: Contract) -> Contra
         department_id=contract.department_id,
         primary_document_id=contract.primary_document_id,
         template_id=contract.template_id,
+        source_template_version_id=contract.source_template_version_id,
+        source_template_name=source_template_name,
+        source_template_version_number=source_template_version_number,
         contract_value=contract.contract_value,
         currency=contract.currency,
         effective_date=contract.effective_date,
@@ -787,6 +803,25 @@ async def create_contract(
     )
     await db.commit()
     await db.refresh(contract)
+
+    if payload.template_id:
+        from app.modules.templates import service as tmpl_service
+        from app.modules.templates.schemas import TemplateGenerateRequest
+
+        await tmpl_service.generate_document_from_template(
+            db,
+            ctx=ctx,
+            template_id=payload.template_id,
+            payload=TemplateGenerateRequest(
+                contract_id=contract.id,
+                document_title=contract.title,
+                output_format=payload.generate_draft_format,
+                variables=payload.template_variables,
+                strict_required=True,
+            ),
+        )
+        await db.refresh(contract)
+
     return await _hydrate_contract_item(db, contract)
 
 
@@ -889,6 +924,7 @@ async def update_contract(
     )
     await db.commit()
     await db.refresh(contract)
+
     return await _hydrate_contract_item(db, contract)
 
 
@@ -998,6 +1034,7 @@ async def transition_contract_status(
     )
     await db.commit()
     await db.refresh(contract)
+
     return await _hydrate_contract_item(db, contract)
 
 

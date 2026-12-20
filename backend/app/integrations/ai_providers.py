@@ -8,6 +8,8 @@ from typing import Any, Protocol
 
 import httpx
 
+from app.core.config import settings
+
 
 @dataclass
 class LLMResponse:
@@ -173,7 +175,9 @@ def deterministic_768_embedding(text: str) -> list[float]:
 def get_llm_adapter(
     provider_code: str, api_key: str | None = None, base_url: str | None = None
 ) -> LLMProviderAdapter:
-    resolved_key = api_key or (os.getenv("GROQ_API_KEY") if provider_code == "groq" else None)
+    resolved_key = api_key or (
+        (settings.groq_api_key or os.getenv("GROQ_API_KEY")) if provider_code == "groq" else None
+    )
     if provider_code == "groq" and resolved_key:
         return OpenAICompatLLMAdapter(
             provider_code="groq",

@@ -169,6 +169,7 @@ class Contract(Base):
     department_id: Mapped[UUID | None] = mapped_column(nullable=True)
     primary_document_id: Mapped[UUID | None] = mapped_column(nullable=True)
     template_id: Mapped[UUID | None] = mapped_column(nullable=True)
+    source_template_version_id: Mapped[UUID | None] = mapped_column(nullable=True)
     contract_value: Mapped[Decimal | None] = mapped_column(Numeric(18, 2), nullable=True)
     currency: Mapped[str] = mapped_column(String(3), nullable=False, default="USD")
     effective_date: Mapped[date | None] = mapped_column(Date, nullable=True)

@@ -82,7 +82,9 @@ def _version_item(v: DocumentVersion) -> DocumentVersionItem:
         page_count=v.page_count,
         extracted_text=v.extracted_text,
         source_type=v.source_type,
+        version_description=v.version_description,
         restored_from_version_id=v.restored_from_version_id,
+        uploaded_by_user_id=v.uploaded_by_user_id,
         created_at=v.created_at,
     )
 
@@ -102,6 +104,8 @@ async def _doc_item(db: AsyncSession, doc: Document) -> DocumentItem:
         classification=doc.classification,
         current_version_id=doc.current_version_id,
         current_version_number=doc.current_version_number,
+        source_template_id=doc.source_template_id,
+        source_template_version_id=doc.source_template_version_id,
         current_version=current_ver,
         created_at=doc.created_at,
         updated_at=doc.updated_at,
@@ -694,6 +698,7 @@ async def restore_version(
         page_count=src.page_count,
         extracted_text=src.extracted_text,
         source_type="restore",
+        version_description=f"Restored from version {src.version_number}",
         restored_from_version_id=src.id,
         uploaded_by_user_id=ctx.user_id,
     )

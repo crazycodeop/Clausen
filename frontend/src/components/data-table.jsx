@@ -62,7 +62,7 @@ export function DataTable({
   toolbarLeft = null,
   toolbarRight = null,
   emptyTitle = "No records found",
-  emptyDescription = "Adjust your filters or create a new entry to get started.",
+  emptyDescription = "",
   emptyAction = null,
   className,
 }) {
@@ -151,12 +151,14 @@ export function DataTable({
 
   if (!loading && rows.length === 0 && !showToolbar) {
     return (
-      <div className="flex flex-col items-center justify-center rounded-[8px] border border-border bg-card px-6 py-12 text-center">
+      <div className="flex flex-col items-center justify-center rounded-lg border border-border bg-card px-6 py-10 text-center">
         <EmptyStateIcon icon={Inbox} />
-        <h3 className="text-[13.5px] font-medium text-foreground">{emptyTitle}</h3>
-        <p className="mt-1 max-w-sm text-xs leading-relaxed text-muted-foreground">
-          {emptyDescription}
-        </p>
+        <h3 className="text-[13px] font-medium text-foreground">{emptyTitle}</h3>
+        {emptyDescription ? (
+          <p className="mt-1 max-w-sm text-xs text-muted-foreground">
+            {emptyDescription}
+          </p>
+        ) : null}
         {emptyAction ? <div className="mt-4">{emptyAction}</div> : null}
       </div>
     );
@@ -224,22 +226,24 @@ export function DataTable({
       ) : null}
 
       {!loading && visibleRows.length === 0 ? (
-        <div className="flex flex-col items-center justify-center rounded-[8px] border border-border bg-card px-6 py-12 text-center">
+        <div className="flex flex-col items-center justify-center rounded-lg border border-border bg-card px-6 py-10 text-center">
           <EmptyStateIcon icon={Inbox} />
-          <h3 className="text-[13.5px] font-medium text-foreground">{emptyTitle}</h3>
-          <p className="mt-1 max-w-sm text-xs leading-relaxed text-muted-foreground">
-            {emptyDescription}
-          </p>
+          <h3 className="text-[13px] font-medium text-foreground">{emptyTitle}</h3>
+          {emptyDescription ? (
+            <p className="mt-1 max-w-sm text-xs text-muted-foreground">
+              {emptyDescription}
+            </p>
+          ) : null}
           {emptyAction ? <div className="mt-4">{emptyAction}</div> : null}
         </div>
       ) : (
-        <div className="overflow-hidden rounded-[8px] border border-border bg-card shadow-[var(--shadow-xs)]">
+        <div className="overflow-hidden rounded-lg border border-border bg-card">
           <Table>
             <TableHeader>
               {table.getHeaderGroups().map((headerGroup) => (
                 <TableRow
                   key={headerGroup.id}
-                  className="bg-secondary/65 hover:bg-secondary/65"
+                  className="bg-surface-subtle hover:bg-surface-subtle"
                 >
                   {headerGroup.headers.map((header) => {
                     const colMeta = header.column.columnDef.meta || {};
@@ -255,7 +259,7 @@ export function DataTable({
                       <TableHead
                         key={header.id}
                         className={cn(
-                          "h-10 px-4 text-[11px] font-semibold uppercase tracking-[0.045em] text-muted-foreground whitespace-nowrap",
+                          "h-9 px-4 text-xs font-medium text-muted-foreground whitespace-nowrap",
                           colMeta.align === "right" && "text-right",
                           colMeta.className
                         )}
@@ -317,7 +321,7 @@ export function DataTable({
                       data-state={row.getIsSelected() ? "selected" : undefined}
                       onClick={onRowClick ? () => onRowClick(row.original) : undefined}
                       className={cn(
-                        "transition-colors hover:bg-background/90 data-[state=selected]:bg-brand-accent-muted/70",
+                        "transition-colors hover:bg-muted/40 data-[state=selected]:bg-muted/60",
                         onRowClick && "cursor-pointer"
                       )}
                     >

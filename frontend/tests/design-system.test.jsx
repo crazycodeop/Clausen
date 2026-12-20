@@ -74,9 +74,7 @@ describe("Design System & Foundation", () => {
     expect(input).toBeInTheDocument();
 
     await user.type(input, "Security");
-    expect(
-      screen.getByText("View Security & Compliance Center")
-    ).toBeInTheDocument();
+    expect(screen.getByText("Security")).toBeInTheDocument();
     expect(screen.queryByText("Go to Dashboard")).not.toBeInTheDocument();
   });
 

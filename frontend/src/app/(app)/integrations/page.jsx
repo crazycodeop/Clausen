@@ -162,13 +162,11 @@ export default function IntegrationsPage() {
   return (
     <div className="w-full space-y-6">
       <PageHeader
-        eyebrow="Integrations & Events"
-        title="Credential Vault & Webhooks"
-        description="Configure organization-owned AI, signature, and storage credentials alongside outbound event webhooks."
+        title="Integrations"
         actions={
-          <StatusBadge tone="success" className="h-6 px-2.5">
+          <StatusBadge tone="neutral" className="h-6 px-2.5">
             <ShieldCheck className="size-3.5" />
-            Secrets are encrypted and masked after creation
+            Encrypted at rest
           </StatusBadge>
         }
       />
@@ -188,7 +186,7 @@ export default function IntegrationsPage() {
         </div>
 
         <TabsContent value="credentials" className="mt-4 space-y-5">
-          <Card className="py-5 shadow-[var(--shadow-sm)]">
+          <Card className="py-5">
             <CardContent className="px-5">
               <form
                 onSubmit={handleCreateCredential}
@@ -234,7 +232,7 @@ export default function IntegrationsPage() {
                     type="password"
                     value={apiKey}
                     onChange={(e) => setApiKey(e.target.value)}
-                    placeholder="••••••••"
+                    placeholder="Enter secret key"
                     required
                   />
                 </FormField>
@@ -327,10 +325,10 @@ export default function IntegrationsPage() {
           />
 
           {selectedCredentialId ? (
-            <Card className="gap-3 py-5 shadow-[var(--shadow-sm)]">
+            <Card className="gap-3 py-5">
               <CardHeader className="flex flex-row items-center justify-between px-5 pb-0">
-                <CardTitle className="text-sm font-semibold">
-                  Credential Health & Verification Logs
+                <CardTitle className="text-sm font-medium">
+                  Credential logs
                 </CardTitle>
                 <Button
                   size="xs"
@@ -381,7 +379,7 @@ export default function IntegrationsPage() {
             </Alert>
           ) : null}
 
-          <Card className="py-5 shadow-[var(--shadow-sm)]">
+          <Card className="py-5">
             <CardContent className="px-5">
               <form
                 onSubmit={handleCreateWebhook}
@@ -481,10 +479,10 @@ export default function IntegrationsPage() {
           />
 
           {selectedWebhookId ? (
-            <Card className="gap-3 py-5 shadow-[var(--shadow-sm)]">
+            <Card className="gap-3 py-5">
               <CardHeader className="flex flex-row items-center justify-between px-5 pb-0">
-                <CardTitle className="text-sm font-semibold">
-                  Recent Webhook Deliveries
+                <CardTitle className="text-sm font-medium">
+                  Webhook deliveries
                 </CardTitle>
                 <Button
                   size="xs"

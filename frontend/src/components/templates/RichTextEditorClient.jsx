@@ -36,8 +36,8 @@ export default function RichTextEditorClient({
   if (!editor) return null;
 
   return (
-    <div className="tiptap-editor overflow-hidden rounded-lg border border-input bg-card shadow-[var(--shadow-sm)]">
-      <div className="flex items-center gap-1 border-b border-border bg-muted/45 px-2 py-1.5">
+    <div className="tiptap-editor overflow-hidden rounded-lg border border-input bg-card">
+      <div className="flex items-center gap-1 border-b border-border bg-surface-subtle px-2 py-1.5">
         <Button
           type="button"
           variant={editor.isActive("bold") ? "secondary" : "ghost"}

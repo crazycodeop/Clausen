@@ -11,6 +11,7 @@ from app.core.exceptions import AuthenticationError
 from app.modules.notifications.email import dispatch_email_now
 from app.modules.notifications.service import notify_user
 from app.modules.organizations.models import Organization
+from app.modules.outbox.jobs import claim_due_jobs, mark_job_failed, mark_job_succeeded
 from app.modules.outbox.models import OutboxEvent
 from app.modules.renewals.router import run_renewal_sweep_for_org
 from app.modules.workflows.models import ApprovalRequest
@@ -18,11 +19,43 @@ from app.modules.workflows.models import ApprovalRequest
 router = APIRouter(prefix="/internal", tags=["Internal Workers & Drain"])
 
 
+async def _execute_background_job(db: AsyncSession, job) -> None:
+    """Dispatch persistent PostgreSQL-backed background jobs by type."""
+    payload = job.payload or {}
+    if job.job_type == "email.send":
+        _, _, err = await dispatch_email_now(
+            recipient=payload.get("recipient_email", ""),
+            subject=payload.get("subject", "Clausen Notification"),
+            html_body=payload.get("html_body", ""),
+            text_body=payload.get("text_body", ""),
+        )
+        if err is not None:
+            raise RuntimeError(err)
+    elif job.job_type == "renewals.sweep" and job.organization_id:
+        await set_tenant_context(db, job.organization_id)
+        await run_renewal_sweep_for_org(db, organization_id=job.organization_id)
+    else:
+        raise ValueError(f"Unsupported background job type: {job.job_type}")
+
+
 async def run_drain_cycle(db: AsyncSession) -> dict[str, int]:
-    """Drain pending outbox emails, SLA escalations, and renewal sweeps."""
+    """Drain PostgreSQL background jobs, outbox emails, SLA escalations, and renewal sweeps."""
     now = datetime.now(UTC)
 
-    # 1. Retry pending/failed email outbox events
+    # 1. Process durable PostgreSQL background_jobs rows (idempotent, retryable)
+    claimed_jobs = await claim_due_jobs(db, limit=20)
+    jobs_completed = 0
+    jobs_failed = 0
+    for job in claimed_jobs:
+        try:
+            await _execute_background_job(db, job)
+            mark_job_succeeded(job)
+            jobs_completed += 1
+        except Exception as exc:
+            mark_job_failed(job, str(exc))
+            jobs_failed += 1
+
+    # 2. Retry pending/failed email outbox events
     pending_events = (
         (
             await db.execute(
@@ -59,7 +92,7 @@ async def run_drain_cycle(db: AsyncSession) -> dict[str, int]:
                 if evt.retry_count >= 3:
                     evt.status = "dead_letter"
 
-    # 2. Per-organization renewal sweeps and approval SLA escalations
+    # 3. Per-organization renewal sweeps and approval SLA escalations
     org_ids = (
         (await db.execute(select(Organization.id).where(Organization.status == "active")))
         .scalars()
@@ -104,6 +137,8 @@ async def run_drain_cycle(db: AsyncSession) -> dict[str, int]:
 
     await db.commit()
     return {
+        "jobs_completed": jobs_completed,
+        "jobs_failed": jobs_failed,
         "outbox_processed": outbox_processed,
         "renewals_notified": renewals_notified,
         "escalations_sent": escalations_sent,
@@ -115,7 +150,7 @@ async def drain_jobs(
     x_internal_cron_secret: str | None = Header(default=None, alias="X-Internal-Cron-Secret"),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, int]:
-    """Authenticated endpoint for Cloudflare Cron / external scheduler in hosted_light mode."""
+    """Authenticated endpoint for external schedulers (no Redis required)."""
     if not x_internal_cron_secret or not secrets.compare_digest(
         x_internal_cron_secret, settings.internal_cron_secret
     ):

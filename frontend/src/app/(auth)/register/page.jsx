@@ -59,10 +59,8 @@ export default function RegisterPage() {
     <AuthSplitLayout>
       {created ? (
         <div className="space-y-4">
-          <div className="flex size-10 items-center justify-center rounded-lg bg-success-subtle text-success">
-            <CheckCircle2 className="size-5" />
-          </div>
-          <h1 className="text-2xl font-semibold tracking-[-0.025em] text-foreground">
+          <CheckCircle2 className="size-6 text-success" strokeWidth={1.75} />
+          <h1 className="text-xl font-semibold tracking-tight text-foreground">
             Verify your email address
           </h1>
           <p className="text-sm leading-relaxed text-muted-foreground">
@@ -76,12 +74,12 @@ export default function RegisterPage() {
         </div>
       ) : (
         <div>
-          <div className="space-y-1.5">
-            <h1 className="text-2xl font-semibold tracking-[-0.025em] text-foreground">
-              Create your workspace
+          <div className="space-y-1">
+            <h1 className="text-xl font-semibold tracking-tight text-foreground">
+              Create workspace
             </h1>
-            <p className="text-sm text-muted-foreground">
-              Set up an isolated organization workspace with role-based permissions and configurable workflows.
+            <p className="text-[13px] text-muted-foreground">
+              Set up your organization account.
             </p>
           </div>
 

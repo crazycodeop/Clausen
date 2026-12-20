@@ -34,7 +34,7 @@ export default function WorkflowCanvasClient({
   }, [nodes, edges, onGraphChange]);
 
   return (
-    <div className="h-[580px] w-full overflow-hidden rounded-[8px] border border-border bg-background shadow-[var(--shadow-xs)]">
+    <div className="h-[580px] w-full overflow-hidden rounded-lg border border-border bg-card">
       <ReactFlow
         nodes={nodes}
         edges={edges}
@@ -65,7 +65,7 @@ export default function WorkflowCanvasClient({
         <Controls showInteractive={false} />
         <MiniMap
           nodeColor="var(--chart-3)"
-          maskColor="rgba(51, 76, 103, 0.08)"
+          maskColor="color-mix(in oklch, var(--foreground) 6%, transparent)"
         />
       </ReactFlow>
     </div>

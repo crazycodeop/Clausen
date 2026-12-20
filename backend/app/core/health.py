@@ -32,7 +32,9 @@ async def liveness() -> dict[str, Any]:
         "runtime_mode": settings.runtime_mode,
         "capabilities": {
             "celery_workers": settings.is_celery_enabled,
+            "redis_enabled": settings.is_redis_configured,
             "heavy_doc_processing": settings.capability_heavy_doc_processing,
+            "storage_backend": settings.storage_backend,
             "ai_default_llm_provider": settings.ai_default_llm_provider,
             "ai_embedding_configured": bool(settings.ai_default_embedding_provider),
         },
@@ -41,17 +43,23 @@ async def liveness() -> dict[str, Any]:
 
 @router.get("/health/ready")
 async def readiness() -> JSONResponse:
-    """Readiness probe verifying PostgreSQL, Redis, and Object Storage."""
+    """Readiness probe verifying PostgreSQL, Object Storage, and optional Redis."""
     db_ok, db_err = await check_database_health()
-    redis_ok, redis_err = await check_redis_health()
+    redis_ok, redis_info = await check_redis_health()
     storage_ok, storage_err = await check_storage_health()
 
-    all_ready = db_ok and redis_ok and storage_ok
+    all_ready = db_ok and storage_ok and (redis_ok if settings.is_redis_configured else True)
+    redis_check: dict[str, Any] = (
+        {"ok": True, "skipped": True, "status": "deferred"}
+        if not settings.is_redis_configured
+        else {"ok": redis_ok, "error": redis_info}
+    )
+
     payload = {
         "status": "ready" if all_ready else "degraded",
         "checks": {
             "database": {"ok": db_ok, "error": db_err},
-            "redis": {"ok": redis_ok, "error": redis_err},
+            "redis": redis_check,
             "storage": {"ok": storage_ok, "error": storage_err},
         },
     }

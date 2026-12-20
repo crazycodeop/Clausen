@@ -121,31 +121,29 @@ export default function WorkflowsPage() {
   return (
     <div className="w-full space-y-6">
       <PageHeader
-        eyebrow="Automation Studio"
-        title="Workflow Engine"
-        description="Visual automation and approval builder with versioned releases and conditional routing."
+        title="Workflows"
         actions={
           <form onSubmit={handleCreate} className="flex items-center gap-2">
             <Input
               required
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
-              placeholder="New workflow name..."
-              className="h-8 w-56 text-xs"
+              placeholder="New workflow name"
+              className="h-8 w-52 text-xs"
             />
             <Button type="submit" size="sm">
-              <Plus className="size-3.5" />
+              <Plus className="size-4" />
               New Workflow
             </Button>
           </form>
         }
       />
 
-      <div className="grid gap-5 lg:grid-cols-[260px_minmax(0,1fr)]">
-        <Card className="gap-2 py-3.5 shadow-[var(--shadow-sm)]">
+      <div className="grid gap-5 lg:grid-cols-[248px_minmax(0,1fr)]">
+        <Card className="gap-2 py-3.5">
           <CardHeader className="px-3.5 pb-1">
-            <CardTitle className="text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
-              Workflows
+            <CardTitle className="text-xs font-medium text-muted-foreground">
+              Saved workflows
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-1.5 px-3">
@@ -185,7 +183,7 @@ export default function WorkflowsPage() {
         <div className="min-w-0 space-y-4">
           {activeWf ? (
             <>
-              <Card className="py-3 shadow-[var(--shadow-sm)]">
+              <Card className="py-3">
                 <CardContent className="flex flex-wrap items-center justify-between gap-3 px-4">
                   <div className="flex items-center gap-2">
                     <GitBranch className="size-4 text-muted-foreground" />
@@ -215,7 +213,7 @@ export default function WorkflowsPage() {
               />
 
               {selectedNode ? (
-                <Card className="gap-2 py-4 shadow-[var(--shadow-sm)]">
+                <Card className="gap-2 py-4">
                   <CardHeader className="px-4 pb-0">
                     <CardTitle className="text-xs font-semibold text-foreground">
                       Node Inspector: {selectedNode.data?.raw?.label || selectedNode.id}
@@ -246,7 +244,7 @@ export default function WorkflowsPage() {
               ) : null}
             </>
           ) : (
-            <Card className="p-12 text-center text-sm text-muted-foreground">
+            <Card className="flex min-h-[180px] items-center justify-center p-10 text-center text-xs text-muted-foreground">
               Create your first workflow to open the visual builder.
             </Card>
           )}

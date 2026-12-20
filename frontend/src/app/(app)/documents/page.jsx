@@ -130,11 +130,7 @@ export default function DocumentsPage() {
 
   return (
     <div className="w-full space-y-6">
-      <PageHeader
-        eyebrow="Document Vault"
-        title="Document Repository"
-        description="Versioned document storage, integrity verification, text indexing, and redline comparisons."
-      />
+      <PageHeader title="Documents" />
 
       <FileDropzone
         onUploaded={() => {
@@ -203,12 +199,12 @@ export default function DocumentsPage() {
           ]}
           rows={docsQuery.data?.items || []}
           loading={docsQuery.isLoading}
-          emptyTitle="No documents uploaded yet"
-          emptyDescription="Drag and drop a contract document above to begin indexing and versioning."
+          emptyTitle="No documents uploaded"
+          emptyDescription=""
         />
 
         {activeDoc ? (
-          <Card className="gap-4 py-5 shadow-[var(--shadow-sm)]">
+          <Card className="gap-4 py-5">
             <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-3 px-5 pb-0">
               <div>
                 <CardTitle className="text-base font-semibold text-foreground">

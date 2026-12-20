@@ -82,30 +82,30 @@ function renderWithQuery(ui) {
 }
 
 describe("Workspace Pages (Phases 10-12)", () => {
-  it("renders Executive Dashboard portfolio metrics", async () => {
+  it("renders Dashboard portfolio metrics", async () => {
     renderWithQuery(<DashboardPage />);
-    expect(await screen.findByText("Executive Dashboard")).toBeInTheDocument();
+    expect(await screen.findByText("Dashboard")).toBeInTheDocument();
     expect(await screen.findByText("$250,000")).toBeInTheDocument();
-    expect(await screen.findByText("API Connected")).toBeInTheDocument();
+    expect(await screen.findByText("Portfolio value")).toBeInTheDocument();
   });
 
   it("renders mandatory sandbox legal disclaimer on Signatures page", async () => {
     renderWithQuery(<SignaturesPage />);
-    expect(await screen.findByText("Signature Envelopes")).toBeInTheDocument();
+    expect(await screen.findByText("Signatures")).toBeInTheDocument();
     expect(
       await screen.findByText("SANDBOX / NON-BINDING TEST SIGNATURE")
     ).toBeInTheDocument();
   });
 
-  it("renders AI Legal Assistant & Playbooks studio", async () => {
+  it("renders AI Review workspace", async () => {
     renderWithQuery(<AIWorkspacePage />);
-    expect(await screen.findByText("AI Legal Assistant & Playbooks")).toBeInTheDocument();
-    expect(await screen.findByText(/Page-Cited RAG Q&A/i)).toBeInTheDocument();
+    expect(await screen.findByText("AI Review")).toBeInTheDocument();
+    expect(await screen.findByText("Playbooks")).toBeInTheDocument();
   });
 
-  it("renders Reports, Saved Views and Audit Explorer", async () => {
+  it("renders Reports and Audit workspace", async () => {
     renderWithQuery(<ReportsPage />);
-    expect(await screen.findByText("Exports, Saved Views & Audit Logs")).toBeInTheDocument();
+    expect(await screen.findByText("Reports")).toBeInTheDocument();
     expect(await screen.findByText("Generate Report")).toBeInTheDocument();
   });
 });

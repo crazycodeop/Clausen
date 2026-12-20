@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, KeyRound } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { AuthSplitLayout } from "@/components/auth/AuthSplitLayout";
 import { FormField } from "@/components/form-field";
 import { Button } from "@/components/ui/button";
@@ -33,17 +33,14 @@ export default function ForgotPasswordPage() {
   return (
     <AuthSplitLayout>
       <div className="space-y-4">
-        <div className="flex size-10 items-center justify-center rounded-lg border border-border bg-muted/60 text-foreground">
-          <KeyRound className="size-4" />
-        </div>
-        <div className="space-y-1.5">
-          <h1 className="text-2xl font-semibold tracking-[-0.025em] text-foreground">
-            Reset your password
+        <div className="space-y-1">
+          <h1 className="text-xl font-semibold tracking-tight text-foreground">
+            Reset password
           </h1>
-          <p className="text-sm text-muted-foreground">
+          <p className="text-[13px] text-muted-foreground">
             {submitted
-              ? "If an account exists for that email, a single-use reset link valid for 30 minutes has been sent."
-              : "Enter your work email and we will send you a link to choose a new password."}
+              ? "If an account matches that email, a reset link valid for 30 minutes has been sent."
+              : "Enter your work email to receive a reset link."}
           </p>
         </div>
 

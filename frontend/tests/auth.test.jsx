@@ -64,7 +64,9 @@ describe("Phase 2 Auth UI", () => {
     await user.type(screen.getByLabelText(/password/i), "SecurePassphrase123");
     await user.click(screen.getByRole("button", { name: /^sign in$/i }));
 
-    expect(await screen.findByText(/verify two-factor code/i)).toBeInTheDocument();
+    expect(
+      await screen.findByRole("heading", { name: /two factor verification/i })
+    ).toBeInTheDocument();
 
     await user.type(screen.getByLabelText(/authenticator or recovery code/i), "123456");
     await user.click(screen.getByRole("button", { name: /verify & sign in/i }));

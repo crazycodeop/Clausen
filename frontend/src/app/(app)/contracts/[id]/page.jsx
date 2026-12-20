@@ -16,12 +16,13 @@ import {
   MessageSquare,
   PenLine,
   RefreshCw,
+  ScanSearch,
   Shield,
-  Sparkles,
   Users,
   XOctagon,
 } from "lucide-react";
 import { ContractContextDrawer } from "@/components/contracts/ContractContextDrawer";
+import { DocumentVersionHistory } from "@/components/contracts/DocumentVersionHistory";
 import { DataTable } from "@/components/data-table";
 import { FileDropzone } from "@/components/documents/FileDropzone";
 import { PdfViewer } from "@/components/documents/PdfViewer";
@@ -194,16 +195,16 @@ export default function ContractDetailPage({ params }) {
             size="sm"
             onClick={() => setDrawerMode((m) => (m === "ai" ? null : "ai"))}
           >
-            <Sparkles className="size-3.5" />
-            AI Insights
+            <ScanSearch className="size-4" />
+            AI Review
           </Button>
           <Button
             variant={drawerMode === "comments" ? "subtle" : "outline"}
             size="sm"
             onClick={() => setDrawerMode((m) => (m === "comments" ? null : "comments"))}
           >
-            <MessageSquare className="size-3.5" />
-            Activity & Comments
+            <MessageSquare className="size-4" />
+            Comments
           </Button>
         </div>
       </div>
@@ -337,50 +338,70 @@ export default function ContractDetailPage({ params }) {
 
             <TabsContent value="overview" className="mt-5 space-y-5">
               {/* Structured hairline-divided metadata strip */}
-              <div className="grid overflow-hidden rounded-[8px] border border-border bg-card sm:grid-cols-2 lg:grid-cols-4 lg:divide-x lg:divide-border">
+              <div className="grid overflow-hidden rounded-lg border border-border bg-card sm:grid-cols-2 lg:grid-cols-4 lg:divide-x lg:divide-border">
                 <div className="border-b border-border p-4 sm:border-r lg:border-b-0">
-                  <div className="text-[11px] font-medium uppercase tracking-[0.05em] text-muted-foreground">
-                    Contract Value
+                  <div className="text-xs font-medium text-muted-foreground">
+                    Value
                   </div>
-                  <div className="mt-1.5 font-mono-meta text-[17px] font-semibold tabular-nums text-foreground">
+                  <div className="mt-1.5 font-mono-meta text-base font-semibold tabular-nums text-foreground">
                     {contract.contract_value
                       ? `${contract.currency} ${Number(contract.contract_value).toLocaleString()}`
-                      : "Not specified"}
+                      : "—"}
                   </div>
                 </div>
                 <div className="border-b border-border p-4 lg:border-b-0">
-                  <div className="text-[11px] font-medium uppercase tracking-[0.05em] text-muted-foreground">
-                    Effective Date
+                  <div className="text-xs font-medium text-muted-foreground">
+                    Effective date
                   </div>
-                  <div className="mt-1.5 font-mono-meta text-[13.5px] font-medium text-foreground">
+                  <div className="mt-1.5 font-mono-meta text-[13px] font-medium text-foreground">
                     {contract.effective_date || "—"}
                   </div>
                 </div>
                 <div className="border-b border-border p-4 sm:border-r sm:border-b-0">
-                  <div className="text-[11px] font-medium uppercase tracking-[0.05em] text-muted-foreground">
-                    Expiration Date
+                  <div className="text-xs font-medium text-muted-foreground">
+                    Expiry date
                   </div>
-                  <div className="mt-1.5 font-mono-meta text-[13.5px] font-medium text-foreground">
+                  <div className="mt-1.5 font-mono-meta text-[13px] font-medium text-foreground">
                     {contract.expiry_date || "—"}
                   </div>
                 </div>
                 <div className="p-4">
-                  <div className="text-[11px] font-medium uppercase tracking-[0.05em] text-muted-foreground">
-                    Renewal Mode
+                  <div className="text-xs font-medium text-muted-foreground">
+                    Renewal
                   </div>
-                  <div className="mt-1.5 flex items-center gap-1.5 text-[13.5px] font-medium text-foreground">
-                    <CalendarClock className="size-4 text-primary/80" />
-                    {contract.auto_renew ? "Auto-Renew" : "Manual Renewal"}
+                  <div className="mt-1.5 flex items-center gap-1.5 text-[13px] font-medium text-foreground">
+                    <CalendarClock className="size-4 text-muted-foreground" strokeWidth={1.75} />
+                    {contract.auto_renew ? "Auto renew" : "Manual"}
                   </div>
                 </div>
               </div>
 
-              <div className="rounded-[8px] border border-border bg-card p-5 space-y-4">
-                <div>
-                  <div className="text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
-                    Classification & Tags
+              {contract.source_template_name ? (
+                <div className="flex items-center justify-between rounded-lg border border-border bg-card px-4 py-3 text-xs">
+                  <div className="flex items-center gap-2">
+                    <span className="text-muted-foreground">Template source:</span>
+                    <Link
+                      href="/templates"
+                      className="font-medium text-foreground hover:underline"
+                    >
+                      {contract.source_template_name}
+                    </Link>
+                    {contract.source_template_version_number ? (
+                      <StatusBadge tone="neutral">
+                        v{contract.source_template_version_number}
+                      </StatusBadge>
+                    ) : null}
                   </div>
-                  <div className="mt-2.5 flex flex-wrap gap-1.5">
+                  <span className="text-muted-foreground">Independent contract copy</span>
+                </div>
+              ) : null}
+
+              <div className="rounded-lg border border-border bg-card p-5 space-y-4">
+                <div>
+                  <div className="text-xs font-medium text-muted-foreground">
+                    Tags
+                  </div>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
                     {contract.tags?.length > 0 ? (
                       contract.tags.map((t) => (
                         <StatusBadge key={t} tone="neutral">
@@ -388,7 +409,7 @@ export default function ContractDetailPage({ params }) {
                         </StatusBadge>
                       ))
                     ) : (
-                      <span className="text-xs text-muted-foreground">No tags assigned</span>
+                      <span className="text-xs text-muted-foreground">None</span>
                     )}
                   </div>
                 </div>
@@ -397,10 +418,10 @@ export default function ContractDetailPage({ params }) {
                   <>
                     <Separator />
                     <div>
-                      <div className="text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
+                      <div className="text-xs font-medium text-muted-foreground">
                         Summary
                       </div>
-                      <p className="mt-2 text-[13.5px] leading-relaxed text-muted-foreground">
+                      <p className="mt-1.5 text-[13px] leading-relaxed text-muted-foreground">
                         {contract.description}
                       </p>
                     </div>
@@ -410,6 +431,32 @@ export default function ContractDetailPage({ params }) {
             </TabsContent>
 
             <TabsContent value="documents" className="mt-5 space-y-4">
+              {(contractDocsQuery.data?.items || []).map((d) => (
+                <DocumentVersionHistory
+                  key={d.id}
+                  documentId={d.id}
+                  documentTitle={d.title}
+                  currentVersionNumber={d.current_version_number}
+                  onPreviewVersion={async (ver) => {
+                    setPreviewDoc({ ...d, current_version_number: ver.version_number, current_version: ver });
+                    setPreviewUrl(null);
+                    try {
+                      const res = await apiRequest(
+                        `/documents/${d.id}/versions/${ver.id}/download-url`
+                      );
+                      setPreviewUrl(res.download_url);
+                    } catch {
+                      setPreviewUrl(null);
+                    }
+                  }}
+                  onChanged={() =>
+                    queryClient.invalidateQueries({
+                      queryKey: ["contract-documents", activeOrganizationId, id],
+                    })
+                  }
+                />
+              ))}
+
               <FileDropzone
                 contractId={id}
                 onUploaded={() => {
