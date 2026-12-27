@@ -41,7 +41,7 @@ Every variable listed here is actually read by Clausen's backend (`backend/app/c
 | `JWT_REFRESH_TOKEN_EXPIRE_DAYS` | Backend | Optional | `30` | Rotating refresh cookie TTL. |
 | `COOKIE_SECURE` | Backend | **Yes (prod)** | `false` | Set `true` over HTTPS in production. |
 | `COOKIE_SAMESITE` | Backend | Optional | `lax` | Use `none` only if frontend/API are on different registrable domains (requires `COOKIE_SECURE=true`). |
-| `REFRESH_COOKIE_NAME` | Backend | Optional | `pactforge_refresh_token` | HTTP-only refresh cookie name. |
+| `REFRESH_COOKIE_NAME` | Backend | Optional | `clausen_refresh_token` | HTTP-only refresh cookie name. |
 | `INTEGRATION_ENCRYPTION_KEY` | Backend | **Yes (prod)** | dev placeholder | AES-256-GCM master key for MFA secrets & tenant integration vault. **Rotating requires re-encrypting stored secrets.** |
 | `INTERNAL_CRON_SECRET` | Backend + Cron | **Yes (prod)** | dev placeholder | Header secret `X-Internal-Cron-Secret` guarding `POST /api/v1/internal/jobs/drain`. |
 | `GOOGLE_CLIENT_ID` | Backend | Optional | unset | Google Cloud OAuth 2.0 client ID. |

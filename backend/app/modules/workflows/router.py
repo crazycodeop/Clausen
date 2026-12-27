@@ -104,12 +104,29 @@ async def cancel_workflow_instance(
     return await wf_service.cancel_workflow_instance(db, ctx=ctx, instance_id=instance_id)
 
 
+@router.get("/todo")
+async def get_todo_queue(
+    ctx: TenantContext = Depends(require_permission("contracts:contract:read")),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    return await wf_service.get_todo_queue(db, ctx=ctx)
+
+
 @router.get("/approvals/inbox")
 async def get_approvals_inbox(
     ctx: TenantContext = Depends(require_permission("workflows:approval:decide")),
     db: AsyncSession = Depends(get_db),
 ) -> list[dict]:
     return await wf_service.list_approvals_inbox(db, ctx=ctx)
+
+
+@router.get("/contracts/{contract_id}/approvals")
+async def list_contract_approvals(
+    contract_id: UUID,
+    ctx: TenantContext = Depends(require_permission("contracts:contract:read")),
+    db: AsyncSession = Depends(get_db),
+) -> list[dict]:
+    return await wf_service.list_contract_approvals(db, ctx=ctx, contract_id=contract_id)
 
 
 @router.post("/contracts/{contract_id}/approvals", status_code=status.HTTP_201_CREATED)
@@ -142,3 +159,12 @@ async def delegate_approval(
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     return await wf_service.delegate_approval(db, ctx=ctx, request_id=request_id, payload=payload)
+
+
+@router.post("/approvals/{request_id}/renotify")
+async def renotify_approval(
+    request_id: UUID,
+    ctx: TenantContext = Depends(require_permission("contracts:contract:write")),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    return await wf_service.renotify_approval(db, ctx=ctx, request_id=request_id)

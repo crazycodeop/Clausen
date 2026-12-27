@@ -22,6 +22,7 @@ from app.modules.outbox.drainer import router as internal_drainer_router
 from app.modules.rbac.router import router as rbac_router
 from app.modules.renewals.router import router as renewals_router
 from app.modules.reports.router import router as reports_router
+from app.modules.signatures.portal import router as signatures_portal_router
 from app.modules.signatures.router import router as signatures_router
 from app.modules.templates.router import router as templates_router
 from app.modules.webdav.router import router as webdav_router
@@ -55,7 +56,14 @@ def create_app() -> FastAPI:
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
-        expose_headers=["X-Request-Id", "DAV", "Lock-Token", "ETag", "MS-Author-Via"],
+        expose_headers=[
+            "X-Request-Id",
+            "Content-Disposition",
+            "DAV",
+            "Lock-Token",
+            "ETag",
+            "MS-Author-Via",
+        ],
     )
 
     register_exception_handlers(app)
@@ -74,6 +82,7 @@ def create_app() -> FastAPI:
     app.include_router(renewals_router, prefix=settings.api_v1_prefix)
     app.include_router(integrations_router, prefix=settings.api_v1_prefix)
     app.include_router(signatures_router, prefix=settings.api_v1_prefix)
+    app.include_router(signatures_portal_router, prefix=settings.api_v1_prefix)
     app.include_router(ai_router, prefix=settings.api_v1_prefix)
     app.include_router(reports_router, prefix=settings.api_v1_prefix)
     app.include_router(internal_drainer_router, prefix=settings.api_v1_prefix)

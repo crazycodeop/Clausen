@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: pactforge-clm-api
+    name: clausen-api
     runtime: docker
     plan: free
     region: oregon

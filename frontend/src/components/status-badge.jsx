@@ -1,65 +1,78 @@
-import { Badge } from "@/components/ui/badge";
-import { cn } from "@/lib/utils";
+"use client";
 
-const TONE_CLASSES = {
-  neutral:
-    "border-border bg-secondary/80 text-secondary-foreground",
-  accent:
-    "border-brand-border bg-brand-accent-muted text-brand-accent-foreground",
-  success:
-    "border-success-border bg-success-subtle text-success",
-  warning:
-    "border-warning-border bg-warning-subtle text-warning",
-  danger:
-    "border-destructive-border bg-destructive-subtle text-destructive",
-  info:
-    "border-info-border bg-info-subtle text-info",
+const TONE_STYLES = {
+  success: {
+    background: "var(--cl-success-bg)",
+    borderColor: "var(--cl-success-border)",
+    color: "var(--cl-success-text)",
+  },
+  danger: {
+    background: "var(--cl-danger-bg)",
+    borderColor: "var(--cl-danger-border)",
+    color: "var(--cl-danger-text)",
+  },
+  error: {
+    background: "var(--cl-danger-bg)",
+    borderColor: "var(--cl-danger-border)",
+    color: "var(--cl-danger-text)",
+  },
+  warning: {
+    background: "var(--cl-warning-bg)",
+    borderColor: "var(--cl-warning-border)",
+    color: "var(--cl-warning-text)",
+  },
+  info: {
+    background: "var(--cl-info-bg)",
+    borderColor: "var(--cl-info-border)",
+    color: "var(--cl-info-text)",
+  },
+  accent: {
+    background: "var(--cl-primary-subtle)",
+    borderColor: "var(--cl-info-border)",
+    color: "var(--cl-primary)",
+  },
+  primary: {
+    background: "var(--cl-primary-subtle)",
+    borderColor: "var(--cl-info-border)",
+    color: "var(--cl-primary)",
+  },
+  neutral: {
+    background: "var(--cl-surface-subtle)",
+    borderColor: "var(--cl-border)",
+    color: "var(--cl-text-muted)",
+  },
 };
 
-const DOT_CLASSES = {
-  neutral: "bg-muted-foreground/70",
-  accent: "bg-brand-accent",
-  success: "bg-success",
-  warning: "bg-warning",
-  danger: "bg-destructive",
-  info: "bg-info",
-};
-
-export function StatusBadge({
-  children,
-  tone = "neutral",
-  dot = false,
-  className,
-  ...props
-}) {
+function renderBadge(label, tone, className) {
+  const palette = TONE_STYLES[tone] || TONE_STYLES.neutral;
   return (
-    <Badge
-      variant="outline"
-      className={cn(
-        "h-[22px] gap-1.5 rounded-md px-2 py-0 text-[11px] font-medium leading-none",
-        TONE_CLASSES[tone] || TONE_CLASSES.neutral,
-        className
-      )}
-      {...props}
+    <span
+      className={className}
+      style={{
+        display: "inline-flex",
+        alignItems: "center",
+        height: 22,
+        padding: "0 8px",
+        borderRadius: 5,
+        borderWidth: 1,
+        borderStyle: "solid",
+        fontSize: 11.5,
+        fontWeight: 500,
+        lineHeight: 1,
+        whiteSpace: "nowrap",
+        letterSpacing: "-0.005em",
+        ...palette,
+      }}
     >
-      {dot ? (
-        <span
-          aria-hidden="true"
-          className={cn(
-            "size-1.5 shrink-0 rounded-full",
-            DOT_CLASSES[tone] || DOT_CLASSES.neutral
-          )}
-        />
-      ) : null}
-      {children}
-    </Badge>
+      {label}
+    </span>
   );
 }
 
-export function StatusPill({ status, tone = "neutral", className, ...props }) {
-  return (
-    <StatusBadge tone={tone} dot className={className} {...props}>
-      {status}
-    </StatusBadge>
-  );
+export function StatusBadge({ children, tone = "neutral", className = "" }) {
+  return renderBadge(children, tone, className);
+}
+
+export function StatusPill({ status, tone = "neutral", className = "" }) {
+  return renderBadge(status, tone, className);
 }

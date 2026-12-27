@@ -118,7 +118,7 @@ export function AuthProvider({ children }) {
     };
   }, [hydrateMe]);
 
-  const completeAuthSession = useCallback((authPayload) => {
+  const completeAuthSession = useCallback(async (authPayload) => {
     if (authPayload?.access_token) {
       setAccessToken(authPayload.access_token);
     }
@@ -132,6 +132,19 @@ export function AuthProvider({ children }) {
     setActiveOrganizationId(chosen);
     setActiveOrgIdState(chosen);
     setMfaVerified(Boolean(authPayload?.user?.mfa_enabled));
+    if (chosen && authPayload?.access_token) {
+      try {
+        const permRes = await apiRequest("/rbac/my-permissions", {
+          method: "GET",
+          organizationId: chosen,
+        });
+        setPermissions(permRes.permissions || []);
+        setIsOwner(Boolean(permRes.is_owner));
+      } catch {
+        setPermissions([]);
+        setIsOwner(false);
+      }
+    }
     setIsLoading(false);
   }, []);
 

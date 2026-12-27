@@ -37,6 +37,7 @@ from app.modules.documents.schemas import (
     DocumentVersionItem,
     DownloadUrlResponse,
     NewVersionUploadIntentRequest,
+    PreviewPdfUrlResponse,
     UploadIntentRequest,
     UploadIntentResponse,
 )
@@ -82,8 +83,16 @@ def _version_item(v: DocumentVersion) -> DocumentVersionItem:
         page_count=v.page_count,
         extracted_text=v.extracted_text,
         source_type=v.source_type,
+        draft_stage=v.draft_stage or "internal_draft",
+        ai_summary=v.ai_summary,
+        ai_summary_status=v.ai_summary_status or "none",
+        ai_summary_generated_at=v.ai_summary_generated_at,
+        ai_summary_model=v.ai_summary_model,
         version_description=v.version_description,
         restored_from_version_id=v.restored_from_version_id,
+        rendered_pdf_status=v.rendered_pdf_status or "none",
+        rendered_pdf_page_count=v.rendered_pdf_page_count,
+        rendered_pdf_error=v.rendered_pdf_error,
         uploaded_by_user_id=v.uploaded_by_user_id,
         created_at=v.created_at,
     )
@@ -425,6 +434,15 @@ async def finalize_version_upload(
             .values(search_vector=func.to_tsvector("english", ver.extracted_text))
         )
 
+    try:
+        from app.modules.ai.version_summary import generate_version_summary
+
+        await generate_version_summary(
+            db, organization_id=ctx.organization_id, version=ver, force=True
+        )
+    except Exception:
+        ver.ai_summary_status = "failed"
+
     await record_audit_log(
         db,
         action="document.version.finalized",
@@ -436,6 +454,14 @@ async def finalize_version_upload(
     )
     await db.commit()
     await db.refresh(ver)
+    try:
+        from app.modules.documents.pdf_render import enqueue_version_pdf_render
+        from app.modules.documents.stamp_builder import is_office_convertible
+
+        if is_office_convertible(ver.mime_type, ver.original_filename):
+            enqueue_version_pdf_render(ver.id)
+    except Exception:
+        pass
     return _version_item(ver)
 
 
@@ -648,6 +674,54 @@ async def get_download_url(
     )
 
 
+async def get_preview_pdf_url(
+    db: AsyncSession, *, ctx: TenantContext, document_id: UUID, version_id: UUID
+) -> PreviewPdfUrlResponse:
+    """Return a presigned URL for the canonical rendered PDF of a document version."""
+    from pathlib import Path
+
+    from app.modules.documents.pdf_render import ensure_version_rendered_pdf
+
+    await _get_document_model(
+        db, ctx=ctx, document_id=document_id, permission_code="documents:document:read"
+    )
+    ver = (
+        await db.execute(
+            select(DocumentVersion).where(
+                DocumentVersion.id == version_id,
+                DocumentVersion.document_id == document_id,
+                DocumentVersion.organization_id == ctx.organization_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if not ver or ver.upload_status != "uploaded":
+        raise NotFoundError("Document version not found or upload incomplete.")
+
+    pdf_bytes = await ensure_version_rendered_pdf(db, ver, force=False)
+    await db.commit()
+    if pdf_bytes is None:
+        raise AppError(
+            "PDF preview is not available for this file type.",
+            code="PREVIEW_NOT_PDF_CONVERTIBLE",
+            status_code=422,
+        )
+
+    target_key = ver.rendered_pdf_key if ver.rendered_pdf_status == "ready" else ver.storage_key
+    stem = Path(ver.original_filename or "document").stem or "document"
+    pdf_filename = f"{stem}.pdf"
+    url = await asyncio.to_thread(
+        _generate_presigned_get, target_key, pdf_filename, "application/pdf"
+    )
+    return PreviewPdfUrlResponse(
+        download_url=url,
+        filename=pdf_filename,
+        mime_type="application/pdf",
+        page_count=ver.rendered_pdf_page_count or ver.page_count,
+        status=ver.rendered_pdf_status,
+        expires_in_seconds=300,
+    )
+
+
 async def restore_version(
     db: AsyncSession, *, ctx: TenantContext, document_id: UUID, version_id: UUID
 ) -> DocumentVersionItem:
@@ -720,6 +794,14 @@ async def restore_version(
     )
     await db.commit()
     await db.refresh(restored)
+    try:
+        from app.modules.documents.pdf_render import enqueue_version_pdf_render
+        from app.modules.documents.stamp_builder import is_office_convertible
+
+        if is_office_convertible(restored.mime_type, restored.original_filename):
+            enqueue_version_pdf_render(restored.id)
+    except Exception:
+        pass
     return _version_item(restored)
 
 

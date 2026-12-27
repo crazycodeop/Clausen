@@ -1,7 +1,7 @@
 [project]
-name = "pactforge-clm-backend"
+name = "clausen-backend"
 version = "0.1.0"
-description = "PactForge CLM SaaS Backend Modular Monolith"
+description = "Clausen SaaS Backend Modular Monolith"
 requires-python = ">=3.12,<3.14"
 dependencies = [
   "fastapi>=0.115.0,<1.0.0",

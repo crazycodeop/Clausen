@@ -1,158 +1,82 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Plus, Search } from "lucide-react";
+import { Button, Input, Space } from "antd";
+import { Pencil, Plus, Search } from "lucide-react";
 import { DataTable } from "@/components/data-table";
-import { FormField } from "@/components/form-field";
+import { OrganizationFormModal } from "@/components/organizations/OrganizationFormModal";
 import { PageHeader } from "@/components/page-header";
-import { StatusBadge, StatusPill } from "@/components/status-badge";
-import { useToast } from "@/components/toast-provider";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { StatusBadge } from "@/components/status-badge";
 import { useAuth } from "@/context/AuthContext";
 import { apiRequest } from "@/services/apiClient";
 
-function CounterpartiesPageInner() {
-  const searchParams = useSearchParams();
+export default function CounterpartiesPage() {
   const queryClient = useQueryClient();
-  const { notify } = useToast();
   const { isAuthenticated, activeOrganizationId } = useAuth();
 
   const [query, setQuery] = useState("");
-  const [orgType, setOrgType] = useState("");
-  const newParam = searchParams.get("new");
-  const [prevNewParam, setPrevNewParam] = useState(newParam);
-  const [modalOpen, setModalOpen] = useState(() => newParam === "1");
-  const [duplicates, setDuplicates] = useState([]);
-  const [form, setForm] = useState({
-    legal_name: "",
-    organization_type: "vendor",
-    gstin: "",
-    pan: "",
-    country_code: "IN",
-    industry: "",
-    parent_counterparty_id: "",
-  });
-
-  if (newParam !== prevNewParam) {
-    setPrevNewParam(newParam);
-    if (newParam === "1") {
-      setModalOpen(true);
-    }
-  }
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingOrg, setEditingOrg] = useState(null);
 
   const listQuery = useQuery({
-    queryKey: ["counterparties", activeOrganizationId, query, orgType],
+    queryKey: ["counterparties", activeOrganizationId, query],
     queryFn: () => {
-      const params = new URLSearchParams();
-      if (query.trim()) params.set("q", query.trim());
-      if (orgType) params.set("organization_type", orgType);
-      return apiRequest(`/counterparties?${params.toString()}`);
+      const p = new URLSearchParams({ page_size: "100" });
+      if (query.trim()) p.set("q", query.trim());
+      return apiRequest(`/counterparties?${p.toString()}`);
     },
     enabled: isAuthenticated && Boolean(activeOrganizationId),
   });
 
-  async function submitCounterparty(ignoreDuplicates = false) {
-    try {
-      await apiRequest("/counterparties", {
-        method: "POST",
-        body: JSON.stringify({
-          ...form,
-          gstin: form.gstin || null,
-          pan: form.pan || null,
-          country_code: form.country_code || null,
-          parent_counterparty_id: form.parent_counterparty_id || null,
-          ignore_duplicate_warning: ignoreDuplicates,
-        }),
-      });
-      setModalOpen(false);
-      setDuplicates([]);
-      setForm({
-        legal_name: "",
-        organization_type: "vendor",
-        gstin: "",
-        pan: "",
-        country_code: "IN",
-        industry: "",
-        parent_counterparty_id: "",
-      });
-      queryClient.invalidateQueries({ queryKey: ["counterparties"] });
-      notify({ title: "Counterparty created", tone: "success" });
-    } catch (err) {
-      if (err.code === "DUPLICATE_COUNTERPARTY_DETECTED") {
-        setDuplicates(err.details || []);
-      } else {
-        notify({ title: "Failed to create counterparty", description: err.message, tone: "danger" });
-      }
-    }
-  }
+  const rows = listQuery.data?.items || [];
 
   return (
-    <div className="w-full space-y-5">
+    <div>
       <PageHeader
-        title="Counterparties"
+        title="Organizations"
+        count={rows.length}
+        subtitle="Internal legal entities, vendors, clients, and partner organizations."
         actions={
-          <Button size="sm" onClick={() => setModalOpen(true)}>
-            <Plus className="size-4" />
-            New Counterparty
+          <Button
+            type="primary"
+            icon={<Plus size={14} />}
+            onClick={() => {
+              setEditingOrg(null);
+              setModalOpen(true);
+            }}
+          >
+            Add Organization
           </Button>
         }
       />
 
       <DataTable
-        columnToggle
         paginated
         pageSize={15}
-        toolbarLeft={
-          <div className="flex flex-1 flex-wrap items-center gap-2">
-            <div className="relative min-w-60 max-w-md flex-1">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search legal name, GSTIN, PAN..."
-                className="h-8 pl-8 text-xs"
-              />
-            </div>
-            <NativeSelect
-              size="sm"
-              value={orgType}
-              onChange={(e) => setOrgType(e.target.value)}
-              aria-label="Filter by counterparty type"
-              className="w-40"
-            >
-              <NativeSelectOption value="">All types</NativeSelectOption>
-              <NativeSelectOption value="vendor">Vendor</NativeSelectOption>
-              <NativeSelectOption value="customer">Customer</NativeSelectOption>
-              <NativeSelectOption value="partner">Partner</NativeSelectOption>
-              <NativeSelectOption value="landlord">Landlord</NativeSelectOption>
-            </NativeSelect>
-          </div>
+        showFooterSummary
+        toolbarRight={
+          <Input
+            allowClear
+            placeholder="Search organizations..."
+            prefix={<Search size={14} style={{ color: "var(--cl-text-muted)" }} />}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            style={{ width: 256, maxWidth: "100%" }}
+          />
         }
         columns={[
           {
             key: "legal_name",
-            header: "Legal Name",
+            header: "Organization",
             sortable: true,
-            render: (row) => (
+            render: (r) => (
               <Link
-                href={`/counterparties/${row.id}`}
-                className="font-medium text-foreground hover:underline"
+                href={`/counterparties/${r.id}`}
+                style={{ fontWeight: 500, color: "var(--cl-text)" }}
               >
-                {row.legal_name}
+                {r.legal_name}
               </Link>
             ),
           },
@@ -160,165 +84,80 @@ function CounterpartiesPageInner() {
             key: "organization_type",
             header: "Type",
             sortable: true,
-            render: (row) => (
-              <StatusBadge tone="neutral" className="capitalize">
-                {row.organization_type}
-              </StatusBadge>
+            width: 140,
+            render: (r) => {
+              const t = String(r.organization_type || "");
+              const label =
+                t === "internal"
+                  ? "Internal Party"
+                  : t
+                    ? `${t.charAt(0).toUpperCase()}${t.slice(1)}`
+                    : "—";
+              return (
+                <StatusBadge tone={t === "internal" ? "accent" : "neutral"}>
+                  {label}
+                </StatusBadge>
+              );
+            },
+          },
+          {
+            key: "industry",
+            header: "Industry",
+            render: (r) => (
+              <span style={{ color: "var(--cl-text-secondary)" }}>
+                {r.industry || "—"}
+              </span>
             ),
           },
           {
-            key: "gstin",
-            header: "GSTIN / Tax ID",
-            cellClassName: "font-mono-meta text-xs text-muted-foreground",
-            render: (row) => row.gstin || row.pan || row.tax_id_other || "—",
+            key: "country_code",
+            header: "Country",
+            width: 110,
+            render: (r) => (
+              <span className="font-mono-meta" style={{ color: "var(--cl-text-secondary)" }}>
+                {r.country_code || "—"}
+              </span>
+            ),
           },
           {
-            key: "contacts_count",
-            header: "Contacts",
-            sortable: true,
-            cellClassName: "font-mono-meta text-xs",
-          },
-          {
-            key: "status",
-            header: "Status",
-            sortable: true,
-            render: (row) => (
-              <StatusPill
-                status={row.status}
-                tone={row.status === "active" ? "success" : "neutral"}
-                className="capitalize"
-              />
+            key: "actions",
+            header: "",
+            align: "right",
+            width: 164,
+            render: (r) => (
+              <Space size={6}>
+                <Button
+                  size="small"
+                  icon={<Pencil size={12} />}
+                  onClick={() => {
+                    setEditingOrg(r);
+                    setModalOpen(true);
+                  }}
+                >
+                  Edit
+                </Button>
+                <Link href={`/counterparties/${r.id}`}>
+                  <Button size="small">Manage</Button>
+                </Link>
+              </Space>
             ),
           },
         ]}
-        rows={listQuery.data?.items || []}
+        rows={rows}
         loading={listQuery.isLoading}
-        emptyTitle="No counterparties"
-        emptyDescription=""
-        emptyAction={
-          <Button size="sm" onClick={() => setModalOpen(true)}>
-            <Plus className="size-3.5" />
-            New Counterparty
-          </Button>
-        }
+        emptyTitle="No organizations yet"
+        emptyDescription="Add an internal party or counterparty organization to associate with contracts."
       />
 
-      <Dialog open={modalOpen} onOpenChange={setModalOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>New counterparty</DialogTitle>
-            <DialogDescription>
-              Checked against existing names and tax IDs.
-            </DialogDescription>
-          </DialogHeader>
-
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              submitCounterparty(false);
-            }}
-            className="space-y-4"
-          >
-            <FormField label="Legal Name" htmlFor="cp-legal-name" required>
-              <Input
-                id="cp-legal-name"
-                required
-                className="h-9"
-                value={form.legal_name}
-                onChange={(e) => setForm((f) => ({ ...f, legal_name: e.target.value }))}
-                placeholder="Acme Cloud Services Pvt Ltd"
-              />
-            </FormField>
-
-            <div className="grid grid-cols-2 gap-3">
-              <FormField label="Type" htmlFor="cp-type">
-                <NativeSelect
-                  id="cp-type"
-                  className="w-full"
-                  value={form.organization_type}
-                  onChange={(e) => setForm((f) => ({ ...f, organization_type: e.target.value }))}
-                >
-                  <NativeSelectOption value="vendor">Vendor</NativeSelectOption>
-                  <NativeSelectOption value="customer">Customer</NativeSelectOption>
-                  <NativeSelectOption value="partner">Partner</NativeSelectOption>
-                  <NativeSelectOption value="landlord">Landlord</NativeSelectOption>
-                </NativeSelect>
-              </FormField>
-              <FormField label="Country (ISO)" htmlFor="cp-country">
-                <Input
-                  id="cp-country"
-                  maxLength={2}
-                  value={form.country_code}
-                  onChange={(e) => setForm((f) => ({ ...f, country_code: e.target.value.toUpperCase() }))}
-                  className="h-9 font-mono-meta"
-                />
-              </FormField>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <FormField label="GSTIN" htmlFor="cp-gstin">
-                <Input
-                  id="cp-gstin"
-                  value={form.gstin}
-                  onChange={(e) => setForm((f) => ({ ...f, gstin: e.target.value }))}
-                  placeholder="27AABCU9603R1ZM"
-                  className="h-9 font-mono-meta"
-                />
-              </FormField>
-              <FormField label="PAN" htmlFor="cp-pan">
-                <Input
-                  id="cp-pan"
-                  value={form.pan}
-                  onChange={(e) => setForm((f) => ({ ...f, pan: e.target.value }))}
-                  placeholder="AABCU9603R"
-                  className="h-9 font-mono-meta"
-                />
-              </FormField>
-            </div>
-
-            {duplicates.length > 0 ? (
-              <Alert className="border-warning/40 bg-warning-subtle text-foreground">
-                <AlertTriangle className="size-4 text-warning" />
-                <AlertTitle className="text-xs font-semibold">
-                  Possible duplicate counterparties detected
-                </AlertTitle>
-                <AlertDescription className="space-y-2 text-xs">
-                  <ul className="space-y-1">
-                    {duplicates.map((d) => (
-                      <li key={d.id}>
-                        {d.legal_name} ({d.match_reason}, score {d.similarity_score})
-                      </li>
-                    ))}
-                  </ul>
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant="secondary"
-                    onClick={() => submitCounterparty(true)}
-                  >
-                    Create Anyway
-                  </Button>
-                </AlertDescription>
-              </Alert>
-            ) : null}
-
-            <DialogFooter>
-              <Button type="button" variant="ghost" onClick={() => setModalOpen(false)}>
-                Cancel
-              </Button>
-              <Button type="submit">Create Counterparty</Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+      <OrganizationFormModal
+        open={modalOpen}
+        organization={editingOrg}
+        onClose={() => {
+          setModalOpen(false);
+          setEditingOrg(null);
+        }}
+        onSaved={() => queryClient.invalidateQueries({ queryKey: ["counterparties"] })}
+      />
     </div>
-  );
-}
-
-export default function CounterpartiesPage() {
-  return (
-    <Suspense fallback={null}>
-      <CounterpartiesPageInner />
-    </Suspense>
   );
 }

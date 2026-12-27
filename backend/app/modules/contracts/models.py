@@ -168,16 +168,22 @@ class Contract(Base):
     )
     department_id: Mapped[UUID | None] = mapped_column(nullable=True)
     primary_document_id: Mapped[UUID | None] = mapped_column(nullable=True)
+    final_pdf_document_id: Mapped[UUID | None] = mapped_column(nullable=True)
+    authoritative_merged_pdf: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     template_id: Mapped[UUID | None] = mapped_column(nullable=True)
     source_template_version_id: Mapped[UUID | None] = mapped_column(nullable=True)
     contract_value: Mapped[Decimal | None] = mapped_column(Numeric(18, 2), nullable=True)
-    currency: Mapped[str] = mapped_column(String(3), nullable=False, default="USD")
+    currency: Mapped[str] = mapped_column(String(3), nullable=False, default="INR")
     effective_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     expiry_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     renewal_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     notice_period_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
     auto_renew: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     governing_law: Mapped[str | None] = mapped_column(String(150), nullable=True)
+    signing_placement_mode: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="footer"
+    )
+    signature_fields: Mapped[list] = mapped_column(JSONBType, nullable=False, default=list)
     risk_score: Mapped[Decimal | None] = mapped_column(Numeric(5, 2), nullable=True)
     custom_metadata: Mapped[dict] = mapped_column(JSONBType, nullable=False, default=dict)
     search_vector: Mapped[str | None] = mapped_column(TSVectorType, nullable=True)
@@ -185,6 +191,11 @@ class Contract(Base):
         ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
     )
     terminated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    termination_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    termination_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+    stopped_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    stopped_by_user_id: Mapped[UUID | None] = mapped_column(nullable=True)
+    stop_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=lambda: datetime.now(UTC)
@@ -395,3 +406,83 @@ class ContractTagAssignment(Base):
     )
     contract_id: Mapped[UUID] = mapped_column(nullable=False)
     tag_id: Mapped[UUID] = mapped_column(nullable=False)
+
+
+class ContractFollower(Base):
+    """Internal stakeholder following a contract for notifications and visibility."""
+
+    __tablename__ = "contract_followers"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "contract_id", "user_id", name="uq_contract_follower"),
+        ForeignKeyConstraint(
+            ["organization_id", "contract_id"],
+            ["contracts.organization_id", "contracts.id"],
+            name="fk_cf_contract_org",
+            ondelete="CASCADE",
+        ),
+        Index("idx_contract_followers_org_contract", "organization_id", "contract_id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid7)
+    organization_id: Mapped[UUID] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False
+    )
+    contract_id: Mapped[UUID] = mapped_column(nullable=False)
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    added_by_user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=lambda: datetime.now(UTC)
+    )
+
+
+class ClauseDeviation(Base):
+    """Clause-level deviation from standard terms requiring stakeholder approval."""
+
+    __tablename__ = "clause_deviations"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["organization_id", "contract_id"],
+            ["contracts.organization_id", "contracts.id"],
+            name="fk_cdev_contract_org",
+            ondelete="CASCADE",
+        ),
+        Index("idx_clause_deviations_org_contract", "organization_id", "contract_id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid7)
+    organization_id: Mapped[UUID] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False
+    )
+    contract_id: Mapped[UUID] = mapped_column(nullable=False)
+    document_version_id: Mapped[UUID | None] = mapped_column(nullable=True)
+    clause_title: Mapped[str] = mapped_column(String(200), nullable=False)
+    clause_reference: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    standard_text: Mapped[str | None] = mapped_column(Text, nullable=True)
+    proposed_text: Mapped[str] = mapped_column(Text, nullable=False)
+    impact_summary: Mapped[str | None] = mapped_column(Text, nullable=True)
+    severity: Mapped[str] = mapped_column(String(32), nullable=False, default="medium")
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="pending_approval")
+    assigned_approver_user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    decision_remarks: Mapped[str | None] = mapped_column(Text, nullable=True)
+    decided_by_user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_by_user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=lambda: datetime.now(UTC)
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
+    )

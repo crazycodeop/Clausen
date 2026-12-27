@@ -1,11 +1,9 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
+import { Button, Progress, Upload } from "antd";
 import { UploadCloud } from "lucide-react";
 import { useToast } from "@/components/toast-provider";
-import { Button } from "@/components/ui/button";
-import { Progress } from "@/components/ui/progress";
-import { cn } from "@/lib/utils";
 import { apiRequest } from "@/services/apiClient";
 
 async function sha256Hex(file) {
@@ -27,21 +25,22 @@ function uploadWithProgress(url, file, mimeType, onProgress) {
       }
     };
     xhr.onload = () => {
-      if (xhr.status >= 200 && xhr.status < 300) {
-        resolve();
-      } else {
-        reject(new Error(`Storage upload failed (${xhr.status})`));
-      }
+      if (xhr.status >= 200 && xhr.status < 300) resolve();
+      else reject(new Error(`Storage upload failed (${xhr.status})`));
     };
     xhr.onerror = () => reject(new Error("Network error uploading to storage."));
     xhr.send(file);
   });
 }
 
-export function FileDropzone({ contractId = null, existingDocumentId = null, onUploaded }) {
-  const inputRef = useRef(null);
+export function FileDropzone({
+  contractId = null,
+  existingDocumentId = null,
+  documentType = "contract_draft",
+  onUploaded,
+  compact = false,
+}) {
   const { notify } = useToast();
-  const [dragging, setDragging] = useState(false);
   const [progress, setProgress] = useState(0);
   const [uploading, setUploading] = useState(false);
 
@@ -69,6 +68,7 @@ export function FileDropzone({ contractId = null, existingDocumentId = null, onU
             body: JSON.stringify({
               title: file.name.replace(/\.[^.]+$/, ""),
               contract_id: contractId,
+              document_type: documentType,
               filename: file.name,
               mime_type: mimeType,
               file_size_bytes: file.size,
@@ -79,71 +79,70 @@ export function FileDropzone({ contractId = null, existingDocumentId = null, onU
       await uploadWithProgress(intent.upload_url, file, mimeType, (pct) =>
         setProgress(Math.max(20, Math.min(90, pct)))
       );
-
       setProgress(95);
       const version = await apiRequest(
         `/documents/${intent.document_id}/versions/${intent.version_id}/finalize`,
         { method: "POST" }
       );
       setProgress(100);
-      notify({ title: `Uploaded ${file.name} (v${version.version_number})`, tone: "success" });
+      notify({
+        title: `Uploaded ${file.name} (v${version.version_number})`,
+        tone: "success",
+      });
       if (onUploaded) onUploaded(intent.document_id, version);
     } catch (err) {
       notify({ title: "Upload failed", description: err.message, tone: "danger" });
     } finally {
       setUploading(false);
-      setTimeout(() => setProgress(0), 600);
+      window.setTimeout(() => setProgress(0), 600);
     }
   }
 
-  return (
-    <div
-      onDragOver={(e) => {
-        e.preventDefault();
-        setDragging(true);
-      }}
-      onDragLeave={() => setDragging(false)}
-      onDrop={(e) => {
-        e.preventDefault();
-        setDragging(false);
-        processFile(e.dataTransfer.files?.[0]);
-      }}
-      className={cn(
-        "rounded-lg border border-dashed px-6 py-7 text-center transition-colors",
-        dragging
-          ? "border-primary bg-accent/60"
-          : "border-input bg-card hover:border-foreground/30 hover:bg-surface-subtle"
-      )}
-    >
-      <input
-        ref={inputRef}
-        type="file"
-        className="hidden"
+  if (compact) {
+    return (
+      <Upload
+        showUploadList={false}
         accept=".pdf,.docx,.txt,.md,.csv,.png,.jpg,.jpeg"
-        onChange={(e) => processFile(e.target.files?.[0])}
-      />
-      <UploadCloud className="mx-auto size-6 text-muted-foreground/75" strokeWidth={1.5} />
-      <p className="mt-2.5 text-[13px] font-medium text-foreground">
-        {existingDocumentId ? "Upload new version" : "Drop a file or browse"}
-      </p>
-      <p className="mt-1 text-xs text-muted-foreground">
-        PDF, DOCX, TXT, CSV, or image
-      </p>
-      {progress > 0 ? (
-        <div className="mx-auto mt-3 w-52">
-          <Progress value={progress} className="h-1.5" />
-        </div>
-      ) : null}
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        className="mt-3.5"
-        loading={uploading}
-        onClick={() => inputRef.current?.click()}
+        beforeUpload={(file) => {
+          processFile(file);
+          return false;
+        }}
       >
-        Choose File
-      </Button>
-    </div>
+        <Button loading={uploading} size="small">
+          Upload File
+        </Button>
+      </Upload>
+    );
+  }
+
+  return (
+    <Upload.Dragger
+      showUploadList={false}
+      accept=".pdf,.docx,.txt,.md,.csv,.png,.jpg,.jpeg"
+      disabled={uploading}
+      beforeUpload={(file) => {
+        processFile(file);
+        return false;
+      }}
+      style={{ padding: "12px 16px" }}
+    >
+      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6 }}>
+        <UploadCloud size={22} style={{ color: "var(--cl-text-muted)" }} />
+        <div style={{ fontSize: 13, color: "var(--cl-text-muted)" }}>
+          Drag and drop a file here, or click to choose from your device
+        </div>
+        <Button size="small" loading={uploading}>
+          {uploading ? "Uploading..." : "Choose File"}
+        </Button>
+        {progress > 0 ? (
+          <Progress
+            percent={progress}
+            size="small"
+            showInfo={false}
+            style={{ maxWidth: 260, width: "100%", marginTop: 4 }}
+          />
+        ) : null}
+      </div>
+    </Upload.Dragger>
   );
 }

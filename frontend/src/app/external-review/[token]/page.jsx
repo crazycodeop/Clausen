@@ -1,122 +1,83 @@
 "use client";
 
-import { use, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertCircle, MessageSquare } from "lucide-react";
-import { ClausenLogo } from "@/components/brand-mark";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Separator } from "@/components/ui/separator";
-import { apiRequest } from "@/services/apiClient";
+import { use, useEffect, useState } from "react";
+import { Alert, Button, Card, ConfigProvider, Input, Spin } from "antd";
+
+const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1";
 
 export default function ExternalReviewPage({ params }) {
   const { token } = use(params);
-  const queryClient = useQueryClient();
+  const [data, setData] = useState(null);
   const [comment, setComment] = useState("");
+  const [error, setError] = useState("");
+  const [sent, setSent] = useState(false);
 
-  const reviewQuery = useQuery({
-    queryKey: ["external-review", token],
-    queryFn: () =>
-      apiRequest(`/external-review/${token}`, { skipAuth: true, organizationId: null }),
-  });
+  useEffect(() => {
+    fetch(`${API_BASE}/public/external-review/${encodeURIComponent(token)}`)
+      .then((r) => r.json().then((j) => ({ ok: r.ok, j })))
+      .then(({ ok, j }) => {
+        if (!ok) setError(j?.error?.message || "Invalid link.");
+        else setData(j);
+      })
+      .catch(() => setError("Could not load review link."));
+  }, [token]);
 
   async function handleComment(e) {
     e.preventDefault();
     if (!comment.trim()) return;
-    await apiRequest(`/external-review/${token}/comments`, {
-      method: "POST",
-      skipAuth: true,
-      organizationId: null,
-      body: JSON.stringify({ body: comment }),
-    });
-    setComment("");
-    queryClient.invalidateQueries({ queryKey: ["external-review", token] });
+    const r = await fetch(
+      `${API_BASE}/public/external-review/${encodeURIComponent(token)}/comments`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ body: comment.trim() }),
+      }
+    );
+    if (r.ok) {
+      setComment("");
+      setSent(true);
+    }
   }
 
   return (
-    <div className="ambient-surface min-h-screen text-foreground">
-      <header className="border-b border-border/80 bg-background/92">
-        <div className="mx-auto flex h-14 max-w-4xl items-center justify-between px-6">
-          <div className="flex items-center gap-2.5">
-            <ClausenLogo markClassName="size-6" />
-            <span className="text-xs font-medium text-muted-foreground">
-              External Review
-            </span>
+    <ConfigProvider theme={{ token: { colorPrimary: "#0f766e", borderRadius: 6 } }}>
+      <div className="cl-portal-teal">
+        <header className="cl-portal-header">
+          <div style={{ maxWidth: 960, margin: "0 auto", fontWeight: 600 }}>
+            Clausen External Review
           </div>
-          {reviewQuery.data?.recipient_name ? (
-            <span className="text-xs text-muted-foreground">
-              Reviewer: {reviewQuery.data.recipient_name}
-            </span>
-          ) : null}
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-4xl space-y-6 px-6 py-10">
-        {reviewQuery.isError ? (
-          <Alert variant="destructive">
-            <AlertCircle className="size-4" />
-            <AlertDescription>
-              This external review link is invalid, revoked, or expired.
-            </AlertDescription>
-          </Alert>
-        ) : reviewQuery.data ? (
-          <Card className="gap-5 py-6">
-            <CardHeader className="px-6 pb-0">
-              <div className="font-mono-meta text-xs text-muted-foreground">
-                {reviewQuery.data.contract_number}
-              </div>
-              <CardTitle className="mt-1 text-2xl font-semibold tracking-tight">
-                {reviewQuery.data.title}
-              </CardTitle>
-              <CardDescription className="text-xs">
-                Reviewing as {reviewQuery.data.recipient_name}
-              </CardDescription>
-            </CardHeader>
-
-            <Separator />
-
-            <CardContent className="space-y-4 px-6">
-              <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
-                <MessageSquare className="size-3.5" />
-                Review Discussion
-              </div>
-              {(reviewQuery.data.comments || []).length === 0 ? (
-                <p className="text-xs text-muted-foreground">No review notes yet.</p>
-              ) : (
-                <div className="space-y-2.5">
-                  {(reviewQuery.data.comments || []).map((c) => (
-                    <div
-                      key={c.id}
-                      className="rounded-md border border-border bg-muted/40 p-3.5 text-xs"
-                    >
-                      <div className="font-medium text-muted-foreground">{c.author}</div>
-                      <p className="mt-1 text-sm text-foreground">{c.body}</p>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              {reviewQuery.data.permissions?.can_comment ? (
-                <form
-                  onSubmit={handleComment}
-                  className="flex gap-2 border-t border-border pt-4"
-                >
-                  <Input
-                    value={comment}
-                    onChange={(e) => setComment(e.target.value)}
-                    placeholder="Leave feedback or redline request..."
-                  />
-                  <Button type="submit" size="sm">
-                    Send
+        </header>
+        <main style={{ maxWidth: 960, margin: "0 auto", padding: 24 }}>
+          {error ? (
+            <Alert type="error" showIcon title={error} />
+          ) : !data ? (
+            <div style={{ textAlign: "center", padding: 48 }}>
+              <Spin />
+            </div>
+          ) : (
+            <Card title={data.contract_title || "Contract Review"}>
+              <form
+                onSubmit={handleComment}
+                style={{ display: "flex", flexDirection: "column", gap: 12 }}
+              >
+                <Input.TextArea
+                  rows={4}
+                  placeholder="Share your comments or suggested edits..."
+                  value={comment}
+                  onChange={(e) => setComment(e.target.value)}
+                  required
+                />
+                {sent ? <Alert type="success" showIcon title="Comment submitted." /> : null}
+                <div>
+                  <Button type="primary" htmlType="submit">
+                    Submit Comment
                   </Button>
-                </form>
-              ) : null}
-            </CardContent>
-          </Card>
-        ) : null}
-      </main>
-    </div>
+                </div>
+              </form>
+            </Card>
+          )}
+        </main>
+      </div>
+    </ConfigProvider>
   );
 }

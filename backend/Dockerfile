@@ -14,12 +14,26 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY pyproject.toml ./
 RUN pip install --upgrade pip && pip install ".[dev]"
 
-FROM base AS api
+FROM base AS pdf_runtime
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libreoffice-writer \
+    fontconfig \
+    fonts-crosextra-carlito \
+    fonts-crosextra-caladea \
+    fonts-liberation \
+    fonts-liberation2 \
+    fonts-dejavu-core \
+    fonts-noto-core \
+    && rm -rf /var/lib/apt/lists/*
+COPY docker/fonts-local.conf /etc/fonts/local.conf
+RUN fc-cache -f
+
+FROM pdf_runtime AS api
 COPY . .
 EXPOSE 8000
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
 
-FROM base AS worker
+FROM pdf_runtime AS worker
 RUN apt-get update && apt-get install -y --no-install-recommends \
     tesseract-ocr \
     poppler-utils \

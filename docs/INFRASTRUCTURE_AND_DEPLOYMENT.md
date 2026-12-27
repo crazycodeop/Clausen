@@ -54,7 +54,7 @@ services:
 
 ## 4. Phase 14 Deployment Blueprints & Runbooks (Implemented)
 
-- **Render Web API Blueprint:** [render.yaml](../render.yaml) — configures `pactforge-clm-api` using `backend/Dockerfile` in `RUNTIME_MODE=hosted_light` with `CAPABILITY_HEAVY_DOC_PROCESSING=false`, automatic `alembic upgrade head`, and `/api/v1/health/ready` readiness probing.
+- **Render Web API Blueprint:** [render.yaml](../render.yaml) — configures `clausen-api` using `backend/Dockerfile` in `RUNTIME_MODE=hosted_light` with `CAPABILITY_HEAVY_DOC_PROCESSING=false`, automatic `alembic upgrade head`, and `/api/v1/health/ready` readiness probing.
 - **Cloudflare Frontend Worker Config:** [frontend/wrangler.jsonc](../frontend/wrangler.jsonc) — configures `@opennextjs/cloudflare` deployment with `nodejs_compat`, static asset binding, and `next.config.mjs` keeping heavy client bundles (`pdfjs-dist`, TipTap, `@xyflow/react`) strictly browser-only.
 - **Cloudflare Scheduled Drain Worker:** [infra/cloudflare-cron-worker/wrangler.toml](../infra/cloudflare-cron-worker/wrangler.toml) & [infra/cloudflare-cron-worker/src/index.js](../infra/cloudflare-cron-worker/src/index.js) — runs every 10 minutes (`*/10 * * * *`) calling `POST /api/v1/internal/jobs/drain` authenticated by `X-Internal-Cron-Secret`.
 - **GitHub Actions CI/CD:** [.github/workflows/ci.yml](../.github/workflows/ci.yml) — runs `ruff check` + `ruff format --check`, full `alembic upgrade head -> downgrade base -> upgrade head` roundtrip on `pgvector/pgvector:pg16`, `pytest --cov=app`, `eslint`, `vitest run`, and `next build`.

@@ -6,7 +6,7 @@ from sqlalchemy import delete, func, or_, select, text, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import TenantContext
-from app.core.exceptions import AppError, ConflictError, NotFoundError
+from app.core.exceptions import AppError, AuthorizationError, ConflictError, NotFoundError
 from app.core.pagination import PaginatedResponse, build_pagination
 from app.modules.audit.models import AuditLog
 from app.modules.audit.service import record_audit_log
@@ -220,13 +220,29 @@ async def _hydrate_contract_item(db: AsyncSession, contract: Contract) -> Contra
         )
     ).all()
 
+    party_role_by_cp = {cp.counterparty_id: cp.party_role for cp, _ in party_rows}
+
     contact_rows = (
         await db.execute(
-            select(ContractContact, CounterpartyContact.full_name, CounterpartyContact.email)
+            select(
+                ContractContact,
+                CounterpartyContact.full_name,
+                CounterpartyContact.email,
+                CounterpartyContact.phone,
+                CounterpartyContact.counterparty_id,
+                CounterpartyContact.is_authorized_signatory,
+                Counterparty.legal_name,
+                Counterparty.organization_type,
+            )
             .join(
                 CounterpartyContact,
                 (CounterpartyContact.id == ContractContact.counterparty_contact_id)
                 & (CounterpartyContact.organization_id == ContractContact.organization_id),
+            )
+            .join(
+                Counterparty,
+                (Counterparty.id == CounterpartyContact.counterparty_id)
+                & (Counterparty.organization_id == CounterpartyContact.organization_id),
             )
             .where(
                 ContractContact.organization_id == contract.organization_id,
@@ -268,6 +284,16 @@ async def _hydrate_contract_item(db: AsyncSession, contract: Contract) -> Contra
             if tver:
                 source_template_version_number = tver.version_number
 
+    # Compute live lifecycle stage via shared helper so Dashboard, Contracts list,
+    # Contract detail, and Reports stay perfectly in sync.
+    from app.modules.contracts.stage import compute_live_stages_map
+
+    stage_map = await compute_live_stages_map(db, contract.organization_id, [contract])
+    display_status_name, display_status_tone = stage_map.get(
+        contract.id,
+        (st.name if st else "Draft", st.color_token if st else "neutral"),
+    )
+
     return ContractItem(
         id=contract.id,
         organization_id=contract.organization_id,
@@ -277,9 +303,9 @@ async def _hydrate_contract_item(db: AsyncSession, contract: Contract) -> Contra
         category_id=contract.category_id,
         category_name=cat.name if cat else "Unknown",
         status_id=contract.status_id,
-        status_name=st.name if st else "Unknown",
+        status_name=display_status_name,
         status_semantic_group=st.semantic_group if st else "draft",
-        status_color_token=st.color_token if st else "neutral",
+        status_color_token=display_status_tone,
         owner_user_id=contract.owner_user_id,
         department_id=contract.department_id,
         primary_document_id=contract.primary_document_id,
@@ -295,6 +321,8 @@ async def _hydrate_contract_item(db: AsyncSession, contract: Contract) -> Contra
         notice_period_days=contract.notice_period_days,
         auto_renew=contract.auto_renew,
         governing_law=contract.governing_law,
+        signing_placement_mode=contract.signing_placement_mode or "footer",
+        signature_fields=contract.signature_fields or [],
         risk_score=contract.risk_score,
         custom_metadata=contract.custom_metadata or {},
         parties=[
@@ -313,12 +341,31 @@ async def _hydrate_contract_item(db: AsyncSession, contract: Contract) -> Contra
                 counterparty_contact_id=cc.counterparty_contact_id,
                 full_name=full_name,
                 email=email,
+                phone=phone,
+                counterparty_id=cp_id,
+                organization_name=org_name,
+                party_role=party_role_by_cp.get(cp_id) or org_type,
+                is_authorized_signatory=bool(is_auth_sig),
                 role_in_contract=cc.role_in_contract,
             )
-            for cc, full_name, email in contact_rows
+            for (
+                cc,
+                full_name,
+                email,
+                phone,
+                cp_id,
+                is_auth_sig,
+                org_name,
+                org_type,
+            ) in contact_rows
         ],
         tags=tag_names,
         terminated_at=contract.terminated_at,
+        termination_date=contract.termination_date,
+        termination_reason=contract.termination_reason,
+        stopped_at=contract.stopped_at,
+        stopped_by_user_id=contract.stopped_by_user_id,
+        stop_reason=contract.stop_reason,
         archived_at=contract.archived_at,
         created_at=contract.created_at,
         updated_at=contract.updated_at,
@@ -605,6 +652,78 @@ async def replace_transitions(
     return await list_transitions(db, ctx=ctx)
 
 
+async def _is_drafter_user(db: AsyncSession, ctx: TenantContext) -> bool:
+    if ctx.is_owner:
+        return True
+    from app.modules.rbac.evaluator import PermissionEvaluator
+
+    return await PermissionEvaluator.has_permission(
+        db, ctx=ctx, permission_code="contracts:contract:write"
+    )
+
+
+async def _get_assigned_contract_ids(db: AsyncSession, ctx: TenantContext) -> set[UUID]:
+    """Return contract IDs where the user is owner, reviewer/approver, or signatory."""
+    from app.modules.signatures.models import SignatureParticipant, SignatureRequest
+    from app.modules.workflows.models import ApprovalDecision, ApprovalRequest
+
+    owned = set(
+        (
+            await db.execute(
+                select(Contract.id).where(
+                    Contract.organization_id == ctx.organization_id,
+                    Contract.owner_user_id == ctx.user_id,
+                    Contract.deleted_at.is_(None),
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    approvals = set(
+        (
+            await db.execute(
+                select(ApprovalRequest.contract_id)
+                .join(
+                    ApprovalDecision,
+                    (ApprovalDecision.approval_request_id == ApprovalRequest.id)
+                    & (ApprovalDecision.organization_id == ApprovalRequest.organization_id),
+                )
+                .where(
+                    ApprovalRequest.organization_id == ctx.organization_id,
+                    ApprovalDecision.approver_user_id == ctx.user_id,
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    user_email = (ctx.user.email or "").lower()
+    sigs = set(
+        (
+            await db.execute(
+                select(SignatureRequest.contract_id)
+                .join(
+                    SignatureParticipant,
+                    (SignatureParticipant.signature_request_id == SignatureRequest.id)
+                    & (SignatureParticipant.organization_id == SignatureRequest.organization_id),
+                )
+                .where(
+                    SignatureRequest.organization_id == ctx.organization_id,
+                    SignatureRequest.status != "cancelled",
+                    or_(
+                        SignatureParticipant.user_id == ctx.user_id,
+                        func.lower(SignatureParticipant.email) == user_email,
+                    ),
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return owned | approvals | sigs
+
+
 async def list_contracts(
     db: AsyncSession,
     *,
@@ -625,6 +744,13 @@ async def list_contracts(
         Contract.organization_id == ctx.organization_id,
         Contract.deleted_at.is_(None),
     )
+    # Non-drafters (reviewers, approvers, internal signatories) may only see contracts
+    # explicitly assigned to them — never the entire organization repository.
+    if not await _is_drafter_user(db, ctx):
+        assigned_ids = await _get_assigned_contract_ids(db, ctx)
+        if not assigned_ids:
+            return PaginatedResponse(items=[], pagination=build_pagination(page, page_size, 0))
+        base = base.where(Contract.id.in_(assigned_ids))
     if not include_archived:
         base = base.where(Contract.archived_at.is_(None))
     if q:
@@ -763,6 +889,8 @@ async def create_contract(
         notice_period_days=payload.notice_period_days,
         auto_renew=payload.auto_renew,
         governing_law=payload.governing_law,
+        signing_placement_mode=payload.signing_placement_mode,
+        signature_fields=payload.signature_fields,
         custom_metadata=payload.custom_metadata,
         created_by_user_id=ctx.user_id,
     )
@@ -847,6 +975,14 @@ async def _get_contract_model(
         resource_id=contract.id,
         resource_department_id=contract.department_id,
     )
+    # Non-drafters may only read contracts explicitly assigned to them.
+    if permission_code == "contracts:contract:read" and not await _is_drafter_user(db, ctx):
+        assigned_ids = await _get_assigned_contract_ids(db, ctx)
+        if contract.id not in assigned_ids:
+            raise AuthorizationError(
+                "You do not have access to this contract.",
+                code="CONTRACT_ACCESS_DENIED",
+            )
     return contract
 
 
@@ -863,6 +999,32 @@ async def update_contract(
     contract = await _get_contract_model(
         db, ctx=ctx, contract_id=contract_id, permission_code="contracts:contract:write"
     )
+    from app.modules.workflows.models import ApprovalRequest
+
+    locked_req = (
+        await db.execute(
+            select(ApprovalRequest.id)
+            .where(
+                ApprovalRequest.organization_id == ctx.organization_id,
+                ApprovalRequest.contract_id == contract_id,
+                ApprovalRequest.status == "pending",
+                ApprovalRequest.lock_editing.is_(True),
+            )
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    editing_metadata_only = (
+        (payload.signing_placement_mode is not None or payload.signature_fields is not None)
+        and payload.title is None
+        and payload.contract_value is None
+        and payload.description is None
+    )
+    if locked_req and not editing_metadata_only:
+        raise AppError(
+            "Editing is locked while an approval request is pending.",
+            code="EDIT_LOCKED",
+            status_code=422,
+        )
     if payload.category_id is not None:
         cat = (
             await db.execute(
@@ -900,6 +1062,8 @@ async def update_contract(
         "notice_period_days",
         "auto_renew",
         "governing_law",
+        "signing_placement_mode",
+        "signature_fields",
         "risk_score",
         "custom_metadata",
     ):
@@ -1150,11 +1314,17 @@ async def add_contact_to_contract(
     )
     db.add(link)
     await db.flush()
+    org = await db.get(Counterparty, contact.counterparty_id)
     return ContractContactItem(
         id=link.id,
         counterparty_contact_id=contact.id,
         full_name=contact.full_name,
         email=contact.email,
+        phone=contact.phone,
+        counterparty_id=contact.counterparty_id,
+        organization_name=org.legal_name if org else None,
+        party_role=org.organization_type if org else None,
+        is_authorized_signatory=bool(contact.is_authorized_signatory),
         role_in_contract=link.role_in_contract,
     )
 
@@ -1267,13 +1437,16 @@ async def renew_or_amend_contract(
             description=src.description,
             category_id=src.category_id,
             department_id=src.department_id,
-            contract_value=src.contract_value,
+            contract_value=payload.new_contract_value
+            if payload.new_contract_value is not None
+            else src.contract_value,
             currency=src.currency,
             effective_date=payload.new_effective_date or src.expiry_date,
             expiry_date=payload.new_expiry_date,
             notice_period_days=src.notice_period_days,
             auto_renew=src.auto_renew,
             governing_law=src.governing_law,
+            template_id=payload.template_id or src.template_id,
             custom_metadata=src.custom_metadata,
             parties=[
                 ContractPartyInput(
@@ -1306,8 +1479,16 @@ async def terminate_or_archive_contract(
     contract_id: UUID,
     semantic_group: str,
     reason: str | None,
+    termination_date: date | None = None,
 ) -> ContractItem:
     st = await _find_status_by_semantic(db, ctx.organization_id, semantic_group)
+    if semantic_group == "terminated":
+        c = await _get_contract_model(
+            db, ctx=ctx, contract_id=contract_id, permission_code="contracts:contract:transition"
+        )
+        c.termination_date = termination_date or date.today()
+        c.termination_reason = reason
+        await db.flush()
     return await transition_contract_status(
         db,
         ctx=ctx,
@@ -1322,30 +1503,130 @@ async def get_contract_timeline(
     await _get_contract_model(
         db, ctx=ctx, contract_id=contract_id, permission_code="contracts:contract:read"
     )
+    from sqlalchemy import or_
+
+    from app.modules.auth.models import User
+    from app.modules.contracts.models import ClauseDeviation
+    from app.modules.documents.models import Document
+    from app.modules.signatures.models import SignatureRequest
+    from app.modules.workflows.models import ApprovalRequest
+
+    deviation_ids = list(
+        (
+            await db.execute(
+                select(ClauseDeviation.id).where(
+                    ClauseDeviation.organization_id == ctx.organization_id,
+                    ClauseDeviation.contract_id == contract_id,
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+    doc_ids = list(
+        (
+            await db.execute(
+                select(Document.id).where(
+                    Document.organization_id == ctx.organization_id,
+                    Document.contract_id == contract_id,
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    sig_req_ids = list(
+        (
+            await db.execute(
+                select(SignatureRequest.id).where(
+                    SignatureRequest.organization_id == ctx.organization_id,
+                    SignatureRequest.contract_id == contract_id,
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    approval_req_ids = list(
+        (
+            await db.execute(
+                select(ApprovalRequest.id).where(
+                    ApprovalRequest.organization_id == ctx.organization_id,
+                    ApprovalRequest.contract_id == contract_id,
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+    conditions = [(AuditLog.resource_type == "contract") & (AuditLog.resource_id == contract_id)]
+    if doc_ids:
+        conditions.append(
+            (AuditLog.resource_type == "document") & (AuditLog.resource_id.in_(doc_ids))
+        )
+    if sig_req_ids:
+        conditions.append(
+            (AuditLog.resource_type == "signature_request")
+            & (AuditLog.resource_id.in_(sig_req_ids))
+        )
+    if approval_req_ids:
+        conditions.append(
+            (AuditLog.resource_type == "approval_request")
+            & (AuditLog.resource_id.in_(approval_req_ids))
+        )
+    if deviation_ids:
+        conditions.append(
+            (AuditLog.resource_type == "clause_deviation")
+            & (AuditLog.resource_id.in_(deviation_ids))
+        )
+
     audits = (
         (
             await db.execute(
                 select(AuditLog)
                 .where(
                     AuditLog.organization_id == ctx.organization_id,
-                    AuditLog.resource_type == "contract",
-                    AuditLog.resource_id == contract_id,
+                    or_(*conditions),
                 )
                 .order_by(AuditLog.created_at.desc())
-                .limit(100)
+                .limit(200)
             )
         )
         .scalars()
         .all()
     )
-    return [
-        {
-            "id": str(a.id),
-            "action": a.action,
-            "actor_user_id": str(a.actor_user_id) if a.actor_user_id else None,
-            "before_state": a.before_state,
-            "after_state": a.after_state,
-            "created_at": a.created_at.isoformat(),
-        }
-        for a in audits
-    ]
+
+    user_ids = {a.actor_user_id for a in audits if a.actor_user_id}
+    users_by_id: dict[UUID, User] = {}
+    if user_ids:
+        u_rows = (await db.execute(select(User).where(User.id.in_(user_ids)))).scalars().all()
+        users_by_id = {u.id: u for u in u_rows}
+
+    out = []
+    for a in audits:
+        meta = a.metadata_json or {}
+        u = users_by_id.get(a.actor_user_id) if a.actor_user_id else None
+        actor_name = (
+            u.full_name if u else (meta.get("signer_name") or meta.get("actor_name") or "System")
+        )
+        actor_email = u.email if u else (meta.get("signer_email") or meta.get("actor_email"))
+        out.append(
+            {
+                "id": str(a.id),
+                "action": a.action,
+                "resource_type": a.resource_type,
+                "resource_id": str(a.resource_id) if a.resource_id else None,
+                "actor_user_id": str(a.actor_user_id) if a.actor_user_id else None,
+                "actor_type": a.actor_type,
+                "actor_name": actor_name,
+                "actor_email": actor_email,
+                "ip_address": a.ip_address,
+                "before_state": a.before_state,
+                "after_state": a.after_state,
+                "metadata": meta,
+                "created_at": a.created_at.isoformat(),
+            }
+        )
+    return out

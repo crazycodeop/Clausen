@@ -1,40 +1,36 @@
 "use client";
 
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Archive, ExternalLink, Plus, Search } from "lucide-react";
+import { Button, Input, Segmented, Spin } from "antd";
+import { Archive, Plus, Search } from "lucide-react";
 import { CreateContractWizard } from "@/components/contracts/CreateContractWizard";
 import { DataTable } from "@/components/data-table";
 import { PageHeader } from "@/components/page-header";
-import { StatusBadge, StatusPill } from "@/components/status-badge";
+import { StatusPill } from "@/components/status-badge";
 import { useToast } from "@/components/toast-provider";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { useAuth } from "@/context/AuthContext";
+import { formatCurrency } from "@/lib/currency";
 import { apiRequest } from "@/services/apiClient";
 
 function ContractsPageInner() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const queryClient = useQueryClient();
   const { notify } = useToast();
-  const { isAuthenticated, activeOrganizationId } = useAuth();
+  const { isAuthenticated, isOwner, activeOrganizationId, hasPermission } = useAuth();
+  const canWriteContracts = isOwner || hasPermission("contracts:contract:write");
 
   const [query, setQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState("");
-  const [selectedIndex, setSelectedIndex] = useState(0);
+  const [stageFilter, setStageFilter] = useState("all");
+
   const newParam = searchParams.get("new");
   const [prevNewParam, setPrevNewParam] = useState(newParam);
   const [createOpen, setCreateOpen] = useState(() => newParam === "1");
-
   if (newParam !== prevNewParam) {
     setPrevNewParam(newParam);
-    if (newParam === "1") {
-      setCreateOpen(true);
-    }
+    if (newParam === "1") setCreateOpen(true);
   }
 
   const statusesQuery = useQuery({
@@ -43,34 +39,24 @@ function ContractsPageInner() {
     enabled: isAuthenticated && Boolean(activeOrganizationId),
   });
 
+  const isArchivedTab = stageFilter === "__archived";
+  const activeStatusId =
+    stageFilter !== "all" && !isArchivedTab ? stageFilter : "";
+
   const contractsQuery = useQuery({
-    queryKey: ["contracts", activeOrganizationId, query, statusFilter],
+    queryKey: ["contracts", activeOrganizationId, query, activeStatusId, isArchivedTab],
     queryFn: () => {
-      const params = new URLSearchParams();
-      if (query.trim()) params.set("q", query.trim());
-      if (statusFilter) params.set("status_id", statusFilter);
-      return apiRequest(`/contracts?${params.toString()}`);
+      const p = new URLSearchParams();
+      if (query.trim()) p.set("q", query.trim());
+      if (activeStatusId) p.set("status_id", activeStatusId);
+      if (isArchivedTab) p.set("include_archived", "true");
+      return apiRequest(`/contracts?${p.toString()}`);
     },
     enabled: isAuthenticated && Boolean(activeOrganizationId),
   });
 
   const rows = useMemo(() => contractsQuery.data?.items || [], [contractsQuery.data]);
-
-  useEffect(() => {
-    function onKeyDown(e) {
-      const tag = e.target?.tagName?.toLowerCase();
-      if (tag === "input" || tag === "textarea" || tag === "select") return;
-      if (e.key === "j" && rows.length > 0) {
-        setSelectedIndex((i) => Math.min(rows.length - 1, i + 1));
-      } else if (e.key === "k" && rows.length > 0) {
-        setSelectedIndex((i) => Math.max(0, i - 1));
-      } else if (e.key === "Enter" && rows[selectedIndex]) {
-        router.push(`/contracts/${rows[selectedIndex].id}`);
-      }
-    }
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [rows, selectedIndex, router]);
+  const totalCount = contractsQuery.data?.total ?? rows.length;
 
   async function handleBulkArchive(selectedRows, clearSelection) {
     try {
@@ -78,121 +64,138 @@ function ContractsPageInner() {
         selectedRows.map((row) =>
           apiRequest(`/contracts/${row.id}/archive`, {
             method: "POST",
-            body: JSON.stringify({ reason: "Bulk archived from contracts table" }),
+            body: JSON.stringify({ reason: "Bulk archived" }),
           })
         )
       );
       clearSelection();
       queryClient.invalidateQueries({ queryKey: ["contracts"] });
-      notify({
-        title: `Archived ${selectedRows.length} contract${selectedRows.length > 1 ? "s" : ""}`,
-        tone: "success",
-      });
+      notify({ title: `Archived ${selectedRows.length} contract(s)`, tone: "success" });
     } catch (err) {
       notify({ title: "Bulk archive failed", description: err.message, tone: "danger" });
     }
   }
 
+  const quickOptions = useMemo(() => {
+    const statusList = statusesQuery.data || [];
+    const opts = [{ value: "all", label: "All active" }];
+    for (const s of statusList.slice(0, 4)) {
+      opts.push({ value: s.id, label: s.name });
+    }
+    opts.push({ value: "__archived", label: "Archived" });
+    return opts;
+  }, [statusesQuery.data]);
+
   return (
-    <div className="w-full space-y-5">
+    <div>
       <PageHeader
         title="Contracts"
+        count={totalCount}
+        subtitle="All agreements across drafting, review, execution, and archive."
         actions={
-          <Button size="sm" onClick={() => setCreateOpen(true)}>
-            <Plus className="size-4" />
-            New Contract
-          </Button>
+          canWriteContracts ? (
+            <Button
+              type="primary"
+              icon={<Plus size={14} />}
+              onClick={() => setCreateOpen(true)}
+            >
+              New Contract
+            </Button>
+          ) : null
         }
       />
 
       <DataTable
-        columnToggle
         paginated
         pageSize={15}
         selectable
+        showFooterSummary
         bulkActions={(selectedRows, clearSelection) => (
           <Button
-            size="xs"
-            variant="ghost"
+            size="small"
+            icon={<Archive size={13} />}
             onClick={() => handleBulkArchive(selectedRows, clearSelection)}
           >
-            <Archive className="size-3" />
             Archive
           </Button>
         )}
         toolbarLeft={
-          <div className="flex flex-1 flex-wrap items-center gap-2">
-            <div className="relative min-w-60 max-w-md flex-1">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search contract number, title, description..."
-                className="h-8 pl-8 text-xs"
-              />
-            </div>
-            <NativeSelect
-              size="sm"
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              aria-label="Filter by status"
-              className="w-44"
-            >
-              <NativeSelectOption value="">All statuses</NativeSelectOption>
-              {(statusesQuery.data || []).map((s) => (
-                <NativeSelectOption key={s.id} value={s.id}>
-                  {s.name}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
+          <div className="cl-segmented-scroll">
+            <Segmented
+              value={stageFilter}
+              onChange={(val) => setStageFilter(val)}
+              options={quickOptions}
+            />
           </div>
+        }
+        toolbarRight={
+          <Input
+            allowClear
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search title, ID, counterparty..."
+            prefix={<Search size={14} style={{ color: "var(--cl-text-muted)" }} />}
+            style={{ width: 256, maxWidth: "100%" }}
+          />
         }
         columns={[
           {
             key: "contract_number",
-            header: "Contract #",
+            header: "ID",
             sortable: true,
-            cellClassName: "font-mono-meta text-xs whitespace-nowrap",
-            render: (row) => (
-              <Link
-                href={`/contracts/${row.id}`}
-                className="font-medium text-primary hover:underline"
-              >
-                {row.contract_number}
+            width: 132,
+            cellClassName: "font-mono-meta",
+            render: (r) => (
+              <Link href={`/contracts/${r.id}`} style={{ fontWeight: 500 }}>
+                {r.contract_number}
               </Link>
             ),
           },
           {
             key: "title",
-            header: "Title",
+            header: "Agreement",
             sortable: true,
-            render: (row) => (
-              <Link href={`/contracts/${row.id}`} className="font-medium hover:underline">
-                {row.title}
+            render: (r) => (
+              <Link
+                href={`/contracts/${r.id}`}
+                style={{ fontWeight: 500, color: "var(--cl-text)" }}
+              >
+                {r.title}
               </Link>
             ),
           },
           {
-            key: "category_name",
-            header: "Category",
-            sortable: true,
-            render: (row) => <StatusBadge tone="neutral">{row.category_name}</StatusBadge>,
-          },
-          {
             key: "parties",
             header: "Counterparty",
-            sortValue: (row) => row.parties?.[0]?.counterparty_name || "",
+            render: (r) => {
+              const cp = (r.parties || []).find((p) => p.party_role !== "internal");
+              return (
+                <span style={{ color: "var(--cl-text-secondary)" }}>
+                  {cp?.counterparty_name || "—"}
+                </span>
+              );
+            },
+          },
+          {
+            key: "category_name",
+            header: "Type",
             sortable: true,
-            render: (row) => row.parties?.[0]?.counterparty_name || "—",
+            width: 112,
+            render: (r) => (
+              <span style={{ fontSize: 12.5, color: "var(--cl-text-muted)" }}>
+                {r.category_name || "—"}
+              </span>
+            ),
           },
           {
             key: "status_name",
-            header: "Status",
+            header: "Stage",
             sortable: true,
-            render: (row) => (
+            width: 144,
+            render: (r) => (
               <StatusPill
-                status={row.status_name}
-                tone={row.status_color_token || "neutral"}
+                status={r.stopped_at ? "Stopped" : r.status_name}
+                tone={r.stopped_at ? "warning" : r.status_color_token || "neutral"}
               />
             ),
           },
@@ -200,43 +203,42 @@ function ContractsPageInner() {
             key: "expiry_date",
             header: "Expiry",
             sortable: true,
-            cellClassName: "font-mono-meta text-xs text-muted-foreground whitespace-nowrap",
-            render: (row) => row.expiry_date || "—",
+            width: 116,
+            cellClassName: "font-mono-meta",
+            render: (r) => (
+              <span style={{ color: "var(--cl-text-muted)" }}>
+                {r.expiry_date || "—"}
+              </span>
+            ),
           },
           {
             key: "contract_value",
             header: "Value",
+            align: "right",
             sortable: true,
-            align: "right",
-            sortValue: (row) => Number(row.contract_value || 0),
-            cellClassName: "font-mono-meta text-xs tabular-nums whitespace-nowrap",
-            render: (row) =>
-              row.contract_value
-                ? `${row.currency} ${Number(row.contract_value).toLocaleString()}`
-                : "—",
-          },
-          {
-            key: "actions",
-            header: "",
-            hideable: false,
-            align: "right",
-            render: (row) => (
-              <Button asChild variant="ghost" size="xs">
-                <Link href={`/contracts/${row.id}`}>
-                  Open
-                  <ExternalLink className="size-3" />
-                </Link>
-              </Button>
+            width: 132,
+            sortValue: (r) => Number(r.contract_value || 0),
+            cellClassName: "font-mono-meta",
+            render: (r) => (
+              <span style={{ color: r.contract_value ? "var(--cl-text)" : "var(--cl-text-muted)" }}>
+                {r.contract_value
+                  ? formatCurrency(r.contract_value, r.currency || "INR")
+                  : "—"}
+              </span>
             ),
           },
         ]}
         rows={rows}
         loading={contractsQuery.isLoading}
         emptyTitle="No contracts found"
-        emptyDescription="Adjust filters or create a contract."
+        emptyDescription="Adjust filters or create a new contract."
         emptyAction={
-          <Button size="sm" onClick={() => setCreateOpen(true)}>
-            <Plus className="size-3.5" />
+          <Button
+            type="primary"
+            size="small"
+            icon={<Plus size={13} />}
+            onClick={() => setCreateOpen(true)}
+          >
             New Contract
           </Button>
         }
@@ -249,7 +251,13 @@ function ContractsPageInner() {
 
 export default function ContractsPage() {
   return (
-    <Suspense fallback={null}>
+    <Suspense
+      fallback={
+        <div style={{ padding: 48, textAlign: "center" }}>
+          <Spin />
+        </div>
+      }
+    >
       <ContractsPageInner />
     </Suspense>
   );

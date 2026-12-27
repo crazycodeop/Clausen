@@ -23,6 +23,7 @@ from app.modules.documents.schemas import (
     DocumentVersionItem,
     DownloadUrlResponse,
     NewVersionUploadIntentRequest,
+    PreviewPdfUrlResponse,
     UploadIntentRequest,
     UploadIntentResponse,
 )
@@ -41,6 +42,19 @@ async def list_documents(
     ctx: TenantContext = Depends(require_permission("documents:document:read")),
     db: AsyncSession = Depends(get_db),
 ) -> PaginatedResponse[DocumentItem]:
+    from app.core.exceptions import AuthorizationError
+    from app.modules.contracts import service as contract_service
+
+    if contract_id is not None:
+        # Enforce participant scoping on the parent contract before listing its docs.
+        await contract_service._get_contract_model(
+            db, ctx=ctx, contract_id=contract_id, permission_code="contracts:contract:read"
+        )
+    elif not await contract_service._is_drafter_user(db, ctx):
+        raise AuthorizationError(
+            "You do not have permission to browse the document repository.",
+            code="DOCUMENT_REPOSITORY_DENIED",
+        )
     return await doc_service.list_documents(
         db,
         ctx=ctx,
@@ -148,6 +162,21 @@ async def get_download_url(
     )
 
 
+@router.get(
+    "/documents/{document_id}/versions/{version_id}/preview-pdf-url",
+    response_model=PreviewPdfUrlResponse,
+)
+async def get_preview_pdf_url(
+    document_id: UUID,
+    version_id: UUID,
+    ctx: TenantContext = Depends(require_permission("documents:document:read")),
+    db: AsyncSession = Depends(get_db),
+) -> PreviewPdfUrlResponse:
+    return await doc_service.get_preview_pdf_url(
+        db, ctx=ctx, document_id=document_id, version_id=version_id
+    )
+
+
 @router.post(
     "/documents/{document_id}/versions/{version_id}/restore",
     response_model=DocumentVersionItem,
@@ -162,6 +191,87 @@ async def restore_version(
     return await doc_service.restore_version(
         db, ctx=ctx, document_id=document_id, version_id=version_id
     )
+
+
+@router.patch(
+    "/documents/{document_id}/versions/{version_id}/stage",
+    response_model=DocumentVersionItem,
+)
+async def update_version_stage(
+    document_id: UUID,
+    version_id: UUID,
+    draft_stage: str = Query(
+        ..., pattern="^(internal_draft|shared_negotiation|negotiated|final_approved)$"
+    ),
+    ctx: TenantContext = Depends(require_permission("documents:document:write")),
+    db: AsyncSession = Depends(get_db),
+) -> DocumentVersionItem:
+    from app.modules.audit.service import record_audit_log
+    from app.modules.documents.models import DocumentVersion
+
+    await doc_service._get_document_model(
+        db, ctx=ctx, document_id=document_id, permission_code="documents:document:write"
+    )
+    ver = (
+        await db.execute(
+            select(DocumentVersion).where(
+                DocumentVersion.id == version_id,
+                DocumentVersion.document_id == document_id,
+                DocumentVersion.organization_id == ctx.organization_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if not ver:
+        raise NotFoundError("Document version not found.")
+    ver.draft_stage = draft_stage
+    await record_audit_log(
+        db,
+        action="document.version.stage_updated",
+        resource_type="document",
+        resource_id=document_id,
+        organization_id=ctx.organization_id,
+        actor_user_id=ctx.user_id,
+        after_state={"version_number": ver.version_number, "draft_stage": draft_stage},
+    )
+    await db.commit()
+    await db.refresh(ver)
+    return doc_service._version_item(ver)
+
+
+@router.post(
+    "/documents/{document_id}/versions/{version_id}/summary",
+    response_model=DocumentVersionItem,
+)
+async def generate_document_version_summary(
+    document_id: UUID,
+    version_id: UUID,
+    force: bool = Query(default=True),
+    ctx: TenantContext = Depends(require_permission("documents:document:read")),
+    db: AsyncSession = Depends(get_db),
+) -> DocumentVersionItem:
+    from app.modules.ai.version_summary import generate_version_summary
+    from app.modules.documents.models import DocumentVersion
+
+    await doc_service._get_document_model(
+        db, ctx=ctx, document_id=document_id, permission_code="documents:document:read"
+    )
+    ver = (
+        await db.execute(
+            select(DocumentVersion).where(
+                DocumentVersion.id == version_id,
+                DocumentVersion.document_id == document_id,
+                DocumentVersion.organization_id == ctx.organization_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if not ver:
+        raise NotFoundError("Document version not found.")
+    await generate_version_summary(
+        db, organization_id=ctx.organization_id, version=ver, force=force
+    )
+    await db.commit()
+    await db.refresh(ver)
+    return doc_service._version_item(ver)
 
 
 @router.get("/documents/{document_id}/compare", response_model=DocumentCompareResponse)

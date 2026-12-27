@@ -74,6 +74,27 @@ class TemplateCreateRequest(BaseModel):
     docx_document_version_id: UUID | None = None
     variables_schema: list[TemplateVariableSpec] = Field(default_factory=list)
     change_note: str | None = None
+    ignore_duplicate_warning: bool = False
+
+
+class TemplateDuplicateCandidate(BaseModel):
+    id: UUID
+    name: str
+    category_name: str | None = None
+    template_format: str
+    version_number: int = 1
+    match_reason: str
+    similarity_score: float
+    is_exact_file: bool = False
+
+
+class TemplateDuplicateCheckRequest(BaseModel):
+    name: str = ""
+    category_id: UUID | None = None
+    content_html: str = ""
+    content_json: dict[str, Any] = Field(default_factory=dict)
+    content_text: str = ""
+    exclude_template_id: UUID | None = None
 
 
 class TemplateVersionCreateRequest(BaseModel):
@@ -140,3 +161,9 @@ class TemplateGenerateRequest(BaseModel):
     output_format: str = Field(default="docx", pattern="^(pdf|docx)$")
     variables: dict[str, Any] = Field(default_factory=dict)
     strict_required: bool = True
+
+
+class TemplatePreviewFileRequest(BaseModel):
+    version_id: UUID | None = None
+    output_format: str = Field(default="docx", pattern="^(pdf|docx)$")
+    variables: dict[str, Any] = Field(default_factory=dict)

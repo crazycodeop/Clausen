@@ -256,6 +256,31 @@ DEFAULT_ROLE_TEMPLATES: list[dict] = [
         ],
     },
     {
+        "name": "Executive",
+        "slug": "executive",
+        "description": (
+            "Leadership role for CEO, COO, and CFO to review, approve, reject, "
+            "or return contracts with remarks."
+        ),
+        "permissions": [
+            "organizations:workspace:read",
+            "organizations:member:read",
+            "counterparties:counterparty:read",
+            "contracts:contract:read",
+            "contracts:contract:transition",
+            "documents:document:read",
+            "documents:document:download",
+            "workflows:workflow:read",
+            "workflows:approval:decide",
+            "collaboration:comment:write",
+            "signatures:signature:read",
+            "signatures:signature:send",
+            "renewals:renewal:read",
+            "reports:analytics:read",
+            "ai:assistant:use",
+        ],
+    },
+    {
         "name": "Department Contributor",
         "slug": "contributor",
         "description": (

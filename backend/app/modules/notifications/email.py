@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.middleware import logger
+from app.modules.notifications.templates import ensure_branded_html
 from app.modules.outbox.models import EmailLog, OutboxEvent
 
 
@@ -108,6 +109,7 @@ async def enqueue_and_send_email(
     aggregate_id: UUID | None = None,
 ) -> EmailLog:
     """Record a transactional outbox event, deliver email, and log result."""
+    branded_html = ensure_branded_html(html_body, subject=subject, template_key=template_key)
     outbox = OutboxEvent(
         organization_id=organization_id,
         event_type=f"email.{template_key}",
@@ -117,7 +119,7 @@ async def enqueue_and_send_email(
             "recipient_email": recipient_email,
             "subject": subject,
             "template_key": template_key,
-            "html_body": html_body,
+            "html_body": branded_html,
             "text_body": text_body,
         },
         status="pending",
@@ -128,7 +130,7 @@ async def enqueue_and_send_email(
     provider_used, provider_msg_id, err = await dispatch_email_now(
         recipient=recipient_email,
         subject=subject,
-        html_body=html_body,
+        html_body=branded_html,
         text_body=text_body,
     )
 

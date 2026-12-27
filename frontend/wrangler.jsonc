@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "pactforge-clm-frontend",
+  "name": "clausen-frontend",
   "main": ".open-next/worker.js",
   "compatibility_date": "2026-01-01",
   "compatibility_flags": ["nodejs_compat"],
@@ -9,6 +9,6 @@
     "binding": "ASSETS"
   },
   "vars": {
-    "NEXT_PUBLIC_API_URL": "https://pactforge-clm-api.onrender.com/api/v1"
+    "NEXT_PUBLIC_API_URL": "https://clausen-api.onrender.com/api/v1"
   }
 }

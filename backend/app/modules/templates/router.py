@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Form, Query, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, Query, Response, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
@@ -15,8 +15,11 @@ from app.modules.templates.schemas import (
     ClauseVersionCreateRequest,
     ClauseVersionItem,
     TemplateCreateRequest,
+    TemplateDuplicateCandidate,
+    TemplateDuplicateCheckRequest,
     TemplateGenerateRequest,
     TemplateItem,
+    TemplatePreviewFileRequest,
     TemplatePreviewRequest,
     TemplatePreviewResponse,
     TemplateUpdateRequest,
@@ -92,6 +95,15 @@ async def list_templates(
     )
 
 
+@router.post("/templates/check-duplicates", response_model=list[TemplateDuplicateCandidate])
+async def check_template_duplicates(
+    payload: TemplateDuplicateCheckRequest,
+    ctx: TenantContext = Depends(require_permission("templates:template:read")),
+    db: AsyncSession = Depends(get_db),
+) -> list[TemplateDuplicateCandidate]:
+    return await tmpl_service.check_template_duplicates(db, ctx=ctx, payload=payload)
+
+
 @router.post("/templates", response_model=TemplateItem, status_code=status.HTTP_201_CREATED)
 async def create_template(
     payload: TemplateCreateRequest,
@@ -111,6 +123,8 @@ async def upload_template(
     description: str | None = Form(default=None),
     category_id: UUID | None = Form(default=None),
     change_note: str | None = Form(default=None),
+    access_scope: str = Form(default="organization"),
+    ignore_duplicate_warning: bool = Form(default=False),
     file: UploadFile = File(...),
     ctx: TenantContext = Depends(require_permission("templates:template:write")),
     db: AsyncSession = Depends(get_db),
@@ -126,6 +140,8 @@ async def upload_template(
         content_type=file.content_type or "",
         data=data,
         change_note=change_note,
+        access_scope=access_scope,
+        ignore_duplicate_warning=ignore_duplicate_warning,
     )
 
 
@@ -225,6 +241,68 @@ async def upload_template_version(
         data=data,
         change_note=change_note,
     )
+
+
+@router.get("/templates/{template_id}/download")
+async def download_template(
+    template_id: UUID,
+    version_id: UUID | None = Query(default=None),
+    output_format: str = Query(default="docx", alias="format", pattern="^(docx|pdf)$"),
+    ctx: TenantContext = Depends(require_permission("templates:template:read")),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    data, mime, filename = await tmpl_service.render_template_file_bytes(
+        db,
+        ctx=ctx,
+        template_id=template_id,
+        version_id=version_id,
+        output_format=output_format,
+    )
+    return Response(
+        content=data,
+        media_type=mime,
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+@router.post("/templates/{template_id}/preview-file")
+async def preview_template_file(
+    template_id: UUID,
+    payload: TemplatePreviewFileRequest,
+    ctx: TenantContext = Depends(require_permission("templates:template:read")),
+    db: AsyncSession = Depends(get_db),
+) -> Response:
+    data, mime, filename = await tmpl_service.render_template_file_bytes(
+        db,
+        ctx=ctx,
+        template_id=template_id,
+        version_id=payload.version_id,
+        output_format=payload.output_format,
+        variables=payload.variables,
+    )
+    return Response(
+        content=data,
+        media_type=mime,
+        headers={"Content-Disposition": f'inline; filename="{filename}"'},
+    )
+
+
+@router.post("/templates/{template_id}/webdav-session")
+async def create_template_webdav_session(
+    template_id: UUID,
+    ctx: TenantContext = Depends(require_permission("templates:template:write")),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    return await tmpl_service.create_template_webdav_session(db, ctx=ctx, template_id=template_id)
+
+
+@router.get("/templates/{template_id}/logs")
+async def list_template_logs(
+    template_id: UUID,
+    ctx: TenantContext = Depends(require_permission("templates:template:read")),
+    db: AsyncSession = Depends(get_db),
+) -> list[dict]:
+    return await tmpl_service.list_template_logs(db, ctx=ctx, template_id=template_id)
 
 
 @router.post("/templates/{template_id}/preview", response_model=TemplatePreviewResponse)

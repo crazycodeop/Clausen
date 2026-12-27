@@ -272,26 +272,32 @@ async def analytics_dashboard(
         )
     ).scalar_one()
 
-    by_status_rows = (
-        await db.execute(
-            select(
-                ContractStatus.name,
-                ContractStatus.color_token,
-                func.count(Contract.id),
-                func.coalesce(func.sum(Contract.contract_value), 0),
+    # Live lifecycle stages across all active (non-deleted) contracts
+    from app.modules.contracts.stage import compute_live_stages_map
+
+    live_contracts = (
+        (
+            await db.execute(
+                select(Contract).where(
+                    Contract.organization_id == org_id,
+                    Contract.deleted_at.is_(None),
+                )
             )
-            .join(
-                Contract,
-                (Contract.status_id == ContractStatus.id)
-                & (Contract.organization_id == ContractStatus.organization_id)
-                & (Contract.deleted_at.is_(None)),
-                isouter=True,
-            )
-            .where(ContractStatus.organization_id == org_id)
-            .group_by(ContractStatus.id, ContractStatus.name, ContractStatus.color_token)
-            .order_by(func.count(Contract.id).desc())
         )
-    ).all()
+        .scalars()
+        .all()
+    )
+    stage_map = await compute_live_stages_map(db, org_id, live_contracts)
+    stage_buckets: dict[str, dict] = {}
+    for c in live_contracts:
+        sname, stone = stage_map.get(c.id, ("Draft", "neutral"))
+        b = stage_buckets.setdefault(
+            sname,
+            {"status_name": sname, "color_token": stone, "count": 0, "total_value": 0.0},
+        )
+        b["count"] += 1
+        b["total_value"] += float(c.contract_value or 0)
+    by_status_live = sorted(stage_buckets.values(), key=lambda x: (-x["count"], x["status_name"]))
 
     by_category_rows = (
         await db.execute(
@@ -332,7 +338,11 @@ async def analytics_dashboard(
                 & (Contract.organization_id == ContractParty.organization_id)
                 & (Contract.deleted_at.is_(None)),
             )
-            .where(Counterparty.organization_id == org_id, Counterparty.deleted_at.is_(None))
+            .where(
+                Counterparty.organization_id == org_id,
+                Counterparty.deleted_at.is_(None),
+                ContractParty.party_role != "internal",
+            )
             .group_by(Counterparty.id, Counterparty.legal_name)
             .order_by(func.coalesce(func.sum(Contract.contract_value), 0).desc())
             .limit(5)
@@ -361,26 +371,119 @@ async def analytics_dashboard(
         else 0.0
     )
 
+    from app.modules.auth.models import User
+    from app.modules.collaboration.models import ActionItem
+    from app.modules.organizations.models import OrganizationMembership
+    from app.modules.workflows.models import ApprovalDecision
+
+    executed_count = (
+        await db.execute(
+            select(func.count(Contract.id))
+            .join(
+                ContractStatus,
+                (ContractStatus.id == Contract.status_id)
+                & (ContractStatus.organization_id == Contract.organization_id),
+            )
+            .where(
+                Contract.organization_id == org_id,
+                Contract.deleted_at.is_(None),
+                ContractStatus.semantic_group.in_(["signed", "active"]),
+            )
+        )
+    ).scalar_one()
+
+    rejected_count = (
+        await db.execute(
+            select(func.count(ApprovalRequest.id)).where(
+                ApprovalRequest.organization_id == org_id,
+                ApprovalRequest.status == "rejected",
+            )
+        )
+    ).scalar_one()
+
+    negotiation_count = (
+        await db.execute(
+            select(func.count(Contract.id))
+            .join(
+                ContractStatus,
+                (ContractStatus.id == Contract.status_id)
+                & (ContractStatus.organization_id == Contract.organization_id),
+            )
+            .where(
+                Contract.organization_id == org_id,
+                Contract.deleted_at.is_(None),
+                ContractStatus.slug.in_(["negotiation", "internal_review", "review"]),
+            )
+        )
+    ).scalar_one()
+
+    # Team workload per active member
+    members = (
+        await db.execute(
+            select(User.id, User.full_name, OrganizationMembership.job_title)
+            .join(OrganizationMembership, OrganizationMembership.user_id == User.id)
+            .where(
+                OrganizationMembership.organization_id == org_id,
+                OrganizationMembership.status == "active",
+            )
+        )
+    ).all()
+    team_workload = []
+    for uid, full_name, job_title in members:
+        owned_c = (
+            await db.execute(
+                select(func.count(Contract.id)).where(
+                    Contract.organization_id == org_id,
+                    Contract.owner_user_id == uid,
+                    Contract.deleted_at.is_(None),
+                )
+            )
+        ).scalar_one()
+        pend_a = (
+            await db.execute(
+                select(func.count(ApprovalDecision.id)).where(
+                    ApprovalDecision.organization_id == org_id,
+                    ApprovalDecision.approver_user_id == uid,
+                    ApprovalDecision.decision == "pending",
+                )
+            )
+        ).scalar_one()
+        open_t = (
+            await db.execute(
+                select(func.count(ActionItem.id)).where(
+                    ActionItem.organization_id == org_id,
+                    ActionItem.assigned_to_user_id == uid,
+                    ActionItem.status.in_(["open", "in_progress"]),
+                )
+            )
+        ).scalar_one()
+        team_workload.append(
+            {
+                "user_id": str(uid),
+                "full_name": full_name,
+                "job_title": job_title,
+                "owned_contracts": int(owned_c),
+                "pending_approvals": int(pend_a),
+                "open_tasks": int(open_t),
+            }
+        )
+
     return {
         "summary": {
             "total_contracts": int(total_contracts),
             "total_portfolio_value": float(total_value),
             "active_contracts": int(active_contracts),
+            "executed_count": int(executed_count),
+            "rejected_count": int(rejected_count),
+            "negotiation_count": int(negotiation_count),
             "expiring_30d": int(expiring_30d),
             "pending_approvals": int(pending_approvals),
             "open_obligations": int(open_obligations),
             "overdue_obligations": int(overdue_obligations),
             "avg_approval_turnaround_hours": avg_hours,
         },
-        "by_status": [
-            {
-                "status_name": row[0],
-                "color_token": row[1],
-                "count": int(row[2]),
-                "total_value": float(row[3]),
-            }
-            for row in by_status_rows
-        ],
+        "team_workload": team_workload,
+        "by_status": by_status_live,
         "by_category": [
             {
                 "category_name": row[0],

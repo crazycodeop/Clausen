@@ -430,6 +430,43 @@ async def create_contact(
     payload: CounterpartyContactCreateRequest,
 ) -> CounterpartyContactItem:
     await get_counterparty(db, ctx=ctx, counterparty_id=counterparty_id)
+
+    norm_name = payload.full_name.strip()
+    norm_email = str(payload.email).strip().lower()
+    norm_phone = payload.phone.strip()
+    phone_digits = "".join(ch for ch in norm_phone if ch.isdigit())
+    if len(phone_digits) < 7:
+        raise ConflictError(
+            "Enter a valid mobile number with at least 7 digits.",
+            code="INVALID_PHONE_NUMBER",
+        )
+
+    existing_rows = (
+        (
+            await db.execute(
+                select(CounterpartyContact).where(
+                    CounterpartyContact.organization_id == ctx.organization_id,
+                    CounterpartyContact.counterparty_id == counterparty_id,
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    for ex in existing_rows:
+        ex_email = (ex.email or "").strip().lower()
+        ex_digits = "".join(ch for ch in (ex.phone or "") if ch.isdigit())
+        if ex_email and ex_email == norm_email:
+            raise ConflictError(
+                f"A contact with email '{norm_email}' already exists for this organization.",
+                code="DUPLICATE_CONTACT",
+            )
+        if phone_digits and ex_digits and ex_digits == phone_digits:
+            raise ConflictError(
+                f"A contact with mobile '{norm_phone}' already exists for this organization.",
+                code="DUPLICATE_CONTACT",
+            )
+
     if payload.is_primary:
         await db.execute(
             update(CounterpartyContact)
@@ -443,9 +480,9 @@ async def create_contact(
     contact = CounterpartyContact(
         organization_id=ctx.organization_id,
         counterparty_id=counterparty_id,
-        full_name=payload.full_name.strip(),
-        email=payload.email.lower() if payload.email else None,
-        phone=payload.phone,
+        full_name=norm_name,
+        email=norm_email,
+        phone=norm_phone,
         designation=payload.designation,
         department=payload.department,
         contact_type=payload.contact_type,

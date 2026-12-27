@@ -50,7 +50,7 @@ def configure_logging(log_level: str = "INFO") -> None:
     )
 
 
-logger = structlog.get_logger("pactforge.api")
+logger = structlog.get_logger("clausen.api")
 
 
 class RequestContextMiddleware(BaseHTTPMiddleware):

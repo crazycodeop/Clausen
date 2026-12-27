@@ -62,8 +62,8 @@ class CounterpartyUpdateRequest(BaseModel):
 
 class CounterpartyContactCreateRequest(BaseModel):
     full_name: str = Field(min_length=2, max_length=200)
-    email: EmailStr | None = None
-    phone: str | None = Field(default=None, max_length=50)
+    email: EmailStr
+    phone: str = Field(min_length=7, max_length=50)
     designation: str | None = Field(default=None, max_length=120)
     department: str | None = Field(default=None, max_length=120)
     contact_type: str = Field(default="business", max_length=64)

@@ -1,3 +1,4 @@
+import { AntdRegistry } from "@ant-design/nextjs-registry";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { Providers } from "./providers";
@@ -22,9 +23,7 @@ export const metadata = {
   description:
     "Clausen is a contract management workspace for legal, procurement, and finance teams.",
   icons: {
-    icon: [
-      { url: "/icon.svg", type: "image/svg+xml" },
-    ],
+    icon: [{ url: "/icon.svg", type: "image/svg+xml" }],
     shortcut: "/icon.svg",
   },
   openGraph: {
@@ -34,21 +33,41 @@ export const metadata = {
     description:
       "Manage contracts, templates, approvals, signatures, renewals, and obligations in one workspace.",
   },
-  robots: {
-    index: true,
-    follow: true,
-  },
 };
+
+const THEME_INIT_SCRIPT = `
+(function() {
+  try {
+    var mode = localStorage.getItem('clausen_theme_mode') || 'system';
+    var resolved = mode;
+    if (mode === 'system') {
+      resolved = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    }
+    var finalTheme = resolved === 'dark' ? 'dark' : 'light';
+    document.documentElement.setAttribute('data-theme', finalTheme);
+    document.documentElement.style.colorScheme = finalTheme;
+  } catch (e) {
+    document.documentElement.setAttribute('data-theme', 'light');
+    document.documentElement.style.colorScheme = 'light';
+  }
+})();
+`;
 
 export default function RootLayout({ children }) {
   return (
     <html
       lang="en"
+      data-theme="light"
       suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable}`}
     >
-      <body className="min-h-screen bg-background text-foreground antialiased">
-        <Providers>{children}</Providers>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
+      <body>
+        <AntdRegistry>
+          <Providers>{children}</Providers>
+        </AntdRegistry>
       </body>
     </html>
   );

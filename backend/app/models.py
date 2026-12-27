@@ -30,9 +30,11 @@ from app.modules.collaboration.models import (  # noqa: F401
     ExternalCollaborationLink,
 )
 from app.modules.contracts.models import (  # noqa: F401
+    ClauseDeviation,
     Contract,
     ContractCategory,
     ContractContact,
+    ContractFollower,
     ContractParty,
     ContractRelationship,
     ContractStatus,
@@ -46,6 +48,7 @@ from app.modules.counterparties.models import (  # noqa: F401
     CounterpartyContact,
 )
 from app.modules.documents.models import (  # noqa: F401
+    ContractAppendix,
     CounterpartyDocument,
     Document,
     DocumentAnnotation,

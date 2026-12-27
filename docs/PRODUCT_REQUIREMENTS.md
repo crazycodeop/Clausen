@@ -1,6 +1,6 @@
 # Product Requirements Document (PRD)
 
-**Product Name (Working Title):** PactForge CLM (or Configurable Enterprise CLM SaaS)  
+**Product Name (Working Title):** Clausen  
 **Document Status:** Phase 0 Baseline  
 **Target Market:** Legal teams, procurement, finance, sales operations, and growing businesses needing configurable Contract Lifecycle Management.  
 **Product Benchmark Reference:** Feature breadth comparable to modern CLM platforms such as [Legistify](https://www.legistify.com/), engineered for maximum workflow flexibility and modern productivity UX.

@@ -1,4 +1,4 @@
-name: PactForge CLM CI
+name: Clausen CI
 
 on:
   push:

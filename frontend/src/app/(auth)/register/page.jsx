@@ -2,189 +2,126 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { AlertCircle, Building2, CheckCircle2, Eye, EyeOff } from "lucide-react";
-import { useForm } from "react-hook-form";
-import { z } from "zod";
+import { Alert, Button, Card, Input } from "antd";
+import { CheckCircle2 } from "lucide-react";
 import { AuthSplitLayout } from "@/components/auth/AuthSplitLayout";
 import { FormField } from "@/components/form-field";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { apiRequest } from "@/services/apiClient";
 
-const registerSchema = z.object({
-  fullName: z.string().trim().min(2, "Enter your full name."),
-  email: z.string().trim().email("Enter a valid work email address."),
-  organizationName: z.string().trim().optional(),
-  password: z.string().min(10, "Password must be at least 10 characters long."),
-});
-
 export default function RegisterPage() {
-  const [showPassword, setShowPassword] = useState(false);
-  const [serverError, setServerError] = useState("");
-  const [created, setCreated] = useState(null);
-
-  const form = useForm({
-    resolver: zodResolver(registerSchema),
-    defaultValues: {
-      fullName: "",
-      email: "",
-      organizationName: "",
-      password: "",
-    },
+  const [form, setForm] = useState({
+    full_name: "",
+    email: "",
+    organization_name: "",
+    password: "",
   });
+  const [error, setError] = useState("");
+  const [done, setDone] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
-  async function onSubmit(values) {
-    setServerError("");
+  async function handleSubmit(e) {
+    e.preventDefault();
+    setError("");
+    setSubmitting(true);
     try {
-      const res = await apiRequest("/auth/register", {
+      await apiRequest("/auth/register", {
         method: "POST",
-        skipAuth: true,
         organizationId: null,
-        body: JSON.stringify({
-          full_name: values.fullName,
-          email: values.email,
-          password: values.password,
-          organization_name: values.organizationName || null,
-        }),
+        body: JSON.stringify(form),
       });
-      setCreated(res);
+      setDone(true);
     } catch (err) {
-      setServerError(err.message || "Registration failed.");
+      setError(err.message || "Could not create account.");
+    } finally {
+      setSubmitting(false);
     }
   }
 
   return (
-    <AuthSplitLayout>
-      {created ? (
-        <div className="space-y-4">
-          <CheckCircle2 className="size-6 text-success" strokeWidth={1.75} />
-          <h1 className="text-xl font-semibold tracking-tight text-foreground">
-            Verify your email address
+    <AuthSplitLayout heading="Create your organization workspace.">
+      {done ? (
+        <Card style={{ textAlign: "center" }}>
+          <CheckCircle2 size={32} style={{ color: "#047857", marginBottom: 8 }} />
+          <h1 style={{ fontSize: 18, fontWeight: 600, margin: "0 0 6px" }}>
+            Check your email
           </h1>
-          <p className="text-sm leading-relaxed text-muted-foreground">
-            We sent a verification link to{" "}
-            <span className="font-medium text-foreground">{created.user.email}</span>.
-            Confirm your email address to activate your workspace and sign in.
+          <p style={{ fontSize: 13, color: "var(--cl-text-muted)", margin: "0 0 16px" }}>
+            We sent a verification link to <strong>{form.email}</strong>. Verify your
+            address to sign in.
           </p>
-          <Button asChild size="lg" className="w-full">
-            <Link href="/login">Proceed to Sign In</Link>
-          </Button>
-        </div>
+          <Link href="/login">
+            <Button type="primary">Go to Sign In</Button>
+          </Link>
+        </Card>
       ) : (
         <div>
-          <div className="space-y-1">
-            <h1 className="text-xl font-semibold tracking-tight text-foreground">
-              Create workspace
-            </h1>
-            <p className="text-[13px] text-muted-foreground">
-              Set up your organization account.
-            </p>
-          </div>
-
-          {serverError ? (
-            <Alert variant="destructive" className="mt-5">
-              <AlertCircle className="size-4" />
-              <AlertDescription>{serverError}</AlertDescription>
-            </Alert>
-          ) : null}
-
+          <h1 style={{ fontSize: 22, fontWeight: 600, margin: "0 0 4px" }}>
+            Create account
+          </h1>
+          <p style={{ fontSize: 13, color: "var(--cl-text-muted)", margin: "0 0 22px" }}>
+            Start managing contracts for your organization.
+          </p>
           <form
-            className="mt-6 space-y-4"
-            onSubmit={form.handleSubmit(onSubmit)}
-            noValidate
+            onSubmit={handleSubmit}
+            style={{ display: "flex", flexDirection: "column", gap: 14 }}
           >
-            <FormField
-              label="Full name"
-              htmlFor="full-name"
-              error={form.formState.errors.fullName?.message}
-            >
+            <FormField label="Full Name" htmlFor="reg-name" required>
               <Input
-                id="full-name"
-                placeholder="Priya Sharma"
-                className="h-9"
-                aria-invalid={Boolean(form.formState.errors.fullName) || undefined}
-                {...form.register("fullName")}
+                id="reg-name"
+                size="large"
+                value={form.full_name}
+                onChange={(e) => setForm((f) => ({ ...f, full_name: e.target.value }))}
+                required
               />
             </FormField>
-
-            <FormField
-              label="Work email"
-              htmlFor="reg-email"
-              error={form.formState.errors.email?.message}
-            >
+            <FormField label="Work Email" htmlFor="reg-email" required>
               <Input
                 id="reg-email"
                 type="email"
-                placeholder="priya@acme.legal"
-                className="h-9"
-                aria-invalid={Boolean(form.formState.errors.email) || undefined}
-                {...form.register("email")}
+                size="large"
+                value={form.email}
+                onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
+                required
               />
             </FormField>
-
-            <FormField
-              label="Organization name"
-              htmlFor="org-name"
-              error={form.formState.errors.organizationName?.message}
-            >
+            <FormField label="Organization Name" htmlFor="reg-org" required>
               <Input
-                id="org-name"
-                placeholder="Acme Legal Ops"
-                className="h-9"
-                aria-invalid={Boolean(form.formState.errors.organizationName) || undefined}
-                {...form.register("organizationName")}
+                id="reg-org"
+                size="large"
+                value={form.organization_name}
+                onChange={(e) =>
+                  setForm((f) => ({ ...f, organization_name: e.target.value }))
+                }
+                required
               />
             </FormField>
-
-            <FormField
-              label="Password"
-              htmlFor="reg-password"
-              description="Minimum 10 characters."
-              error={form.formState.errors.password?.message}
-            >
-              <div className="relative">
-                <Input
-                  id="reg-password"
-                  type={showPassword ? "text" : "password"}
-                  placeholder="Create a strong password"
-                  className="h-9 pr-10"
-                  aria-invalid={Boolean(form.formState.errors.password) || undefined}
-                  {...form.register("password")}
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((prev) => !prev)}
-                  aria-label={showPassword ? "Hide input" : "Reveal input"}
-                  title={showPassword ? "Hide password" : "Show password"}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-muted-foreground transition-colors hover:text-foreground"
-                >
-                  {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
-                </button>
-              </div>
+            <FormField label="Password" htmlFor="reg-pass" required>
+              <Input.Password
+                id="reg-pass"
+                size="large"
+                minLength={8}
+                value={form.password}
+                onChange={(e) => setForm((f) => ({ ...f, password: e.target.value }))}
+                required
+              />
             </FormField>
-
+            {error ? <Alert type="error" showIcon title={error} /> : null}
             <Button
-              type="submit"
-              className="w-full"
-              size="lg"
-              loading={form.formState.isSubmitting}
+              type="primary"
+              htmlType="submit"
+              size="large"
+              block
+              loading={submitting}
             >
-              <Building2 className="size-4" />
-              Create Account & Workspace
+              Create Account
             </Button>
           </form>
-
-          <p className="mt-6 border-t border-border pt-5 text-center text-xs text-muted-foreground">
+          <div style={{ textAlign: "center", marginTop: 14, fontSize: 13 }}>
             Already have an account?{" "}
-            <Link
-              href="/login"
-              className="font-semibold text-foreground underline-offset-4 hover:underline"
-            >
+            <Link href="/login" style={{ fontWeight: 500 }}>
               Sign in
             </Link>
-          </p>
+          </div>
         </div>
       )}
     </AuthSplitLayout>

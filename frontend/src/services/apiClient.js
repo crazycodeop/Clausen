@@ -3,8 +3,8 @@ const DEFAULT_API_BASE =
     ? process.env.INTERNAL_API_URL || "http://localhost:8000/api/v1"
     : process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1";
 
-const ORG_STORAGE_KEY = "pactforge_active_org_id";
-const SESSION_HINT_KEY = "pactforge_has_session";
+const ORG_STORAGE_KEY = "clausen_active_org_id";
+const SESSION_HINT_KEY = "clausen_has_session";
 
 let accessTokenMemory = null;
 let activeOrgIdMemory = null;
@@ -175,6 +175,76 @@ export async function apiRequest(path, options = {}) {
   }
 
   return data;
+}
+
+export async function apiRequestBlob(path, options = {}) {
+  const {
+    organizationId,
+    skipAuth = false,
+    _retried = false,
+    headers = {},
+    body,
+    ...fetchOptions
+  } = options;
+
+  const mergedHeaders = {
+    ...(body ? { "Content-Type": "application/json" } : {}),
+    ...headers,
+  };
+
+  if (!skipAuth) {
+    const token = getAccessToken();
+    if (token) {
+      mergedHeaders.Authorization = `Bearer ${token}`;
+    }
+  }
+
+  const orgId =
+    organizationId !== undefined ? organizationId : getActiveOrganizationId();
+  if (orgId) {
+    mergedHeaders["X-Organization-Id"] = orgId;
+  }
+
+  const response = await fetch(`${DEFAULT_API_BASE}${path}`, {
+    credentials: "include",
+    ...fetchOptions,
+    body,
+    headers: mergedHeaders,
+  });
+
+  if (
+    response.status === 401 &&
+    !skipAuth &&
+    !_retried &&
+    !path.startsWith("/auth/login") &&
+    !path.startsWith("/auth/refresh")
+  ) {
+    const refreshed = await refreshAccessToken();
+    if (refreshed?.access_token) {
+      return apiRequestBlob(path, { ...options, _retried: true });
+    }
+  }
+
+  if (!response.ok) {
+    const ct = response.headers.get("content-type") || "";
+    const errBody = ct.includes("application/json") ? await response.json() : null;
+    const err = errBody?.error || {};
+    throw new ApiError(
+      err.message || `Download failed with status ${response.status}`,
+      response.status,
+      err.code || "HTTP_ERROR",
+      err.details || []
+    );
+  }
+
+  const blob = await response.blob();
+  const disp = response.headers.get("content-disposition") || "";
+  const match = disp.match(/filename="?([^";]+)"?/i);
+  return {
+    blob,
+    filename: match ? match[1] : "document",
+    contentType: response.headers.get("content-type") || blob.type || "",
+  };
 }
 
 export function fetchApiHealth() {

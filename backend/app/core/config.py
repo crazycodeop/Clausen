@@ -31,7 +31,7 @@ class Settings(BaseSettings):
     jwt_refresh_token_expire_days: int = 30
     cookie_secure: bool = False
     cookie_samesite: Literal["lax", "strict", "none"] = "lax"
-    refresh_cookie_name: str = "pactforge_refresh_token"
+    refresh_cookie_name: str = "clausen_refresh_token"
     integration_encryption_key: str = "dev-only-32-byte-key-change-me!!"
     internal_cron_secret: str = "dev-only-internal-cron-secret"
 

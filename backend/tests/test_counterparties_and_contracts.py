@@ -59,6 +59,7 @@ async def test_counterparty_crm_duplicates_contacts_and_hierarchy(api_client: ht
         json={
             "full_name": "Rohan Kapoor",
             "email": "rohan@apexcloud.example.com",
+            "phone": "+919876500001",
             "contact_type": "business",
             "is_primary": True,
         },
@@ -69,11 +70,34 @@ async def test_counterparty_crm_duplicates_contacts_and_hierarchy(api_client: ht
         json={
             "full_name": "Meera Nair",
             "email": "meera@apexcloud.example.com",
+            "phone": "+919876500002",
             "contact_type": "signatory",
             "is_authorized_signatory": True,
         },
     )
     assert c1.status_code == 201 and c2.status_code == 201
+
+    # Duplicate email and mobile checks
+    dup_email = await api_client.post(
+        f"/api/v1/counterparties/{sub_id}/contacts",
+        headers=headers,
+        json={
+            "full_name": "Rohan Copy",
+            "email": "ROHAN@apexcloud.example.com",
+            "phone": "+919876500099",
+        },
+    )
+    assert dup_email.status_code == 409
+    dup_phone = await api_client.post(
+        f"/api/v1/counterparties/{sub_id}/contacts",
+        headers=headers,
+        json={
+            "full_name": "Phone Copy",
+            "email": "unique@apexcloud.example.com",
+            "phone": "+91 98765-00001",
+        },
+    )
+    assert dup_phone.status_code == 409
 
     contacts = await api_client.get(f"/api/v1/counterparties/{sub_id}/contacts", headers=headers)
     assert len(contacts.json()) == 2

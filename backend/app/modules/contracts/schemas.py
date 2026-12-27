@@ -105,6 +105,11 @@ class ContractContactItem(BaseModel):
     counterparty_contact_id: UUID
     full_name: str
     email: str | None
+    phone: str | None = None
+    counterparty_id: UUID | None = None
+    organization_name: str | None = None
+    party_role: str | None = None
+    is_authorized_signatory: bool = False
     role_in_contract: str
 
 
@@ -132,13 +137,15 @@ class ContractCreateRequest(BaseModel):
     owner_user_id: UUID | None = None
     department_id: UUID | None = None
     contract_value: Decimal | None = None
-    currency: str = Field(default="USD", min_length=3, max_length=3)
+    currency: str = Field(default="INR", min_length=3, max_length=3)
     effective_date: date | None = None
     expiry_date: date | None = None
     renewal_date: date | None = None
     notice_period_days: int | None = None
     auto_renew: bool = False
     governing_law: str | None = None
+    signing_placement_mode: str = Field(default="footer", pattern="^(footer|custom)$")
+    signature_fields: list[dict[str, Any]] = Field(default_factory=list)
     custom_metadata: dict[str, Any] = Field(default_factory=dict)
     parties: list[ContractPartyInput] = Field(default_factory=list)
     contacts: list[ContractContactInput] = Field(default_factory=list)
@@ -163,6 +170,8 @@ class ContractUpdateRequest(BaseModel):
     notice_period_days: int | None = None
     auto_renew: bool | None = None
     governing_law: str | None = None
+    signing_placement_mode: str | None = Field(default=None, pattern="^(footer|custom)$")
+    signature_fields: list[dict[str, Any]] | None = None
     risk_score: Decimal | None = None
     custom_metadata: dict[str, Any] | None = None
     tags: list[str] | None = None
@@ -177,6 +186,9 @@ class ContractLifecycleActionRequest(BaseModel):
     reason: str | None = None
     new_effective_date: date | None = None
     new_expiry_date: date | None = None
+    new_contract_value: Decimal | None = None
+    termination_date: date | None = None
+    template_id: UUID | None = None
     title: str | None = None
 
 
@@ -218,12 +230,19 @@ class ContractItem(BaseModel):
     notice_period_days: int | None
     auto_renew: bool
     governing_law: str | None
+    signing_placement_mode: str = "footer"
+    signature_fields: list[dict[str, Any]] = Field(default_factory=list)
     risk_score: Decimal | None
     custom_metadata: dict[str, Any]
     parties: list[ContractPartyItem] = Field(default_factory=list)
     contacts: list[ContractContactItem] = Field(default_factory=list)
     tags: list[str] = Field(default_factory=list)
     terminated_at: datetime | None
+    termination_date: date | None = None
+    termination_reason: str | None = None
+    stopped_at: datetime | None = None
+    stopped_by_user_id: UUID | None = None
+    stop_reason: str | None = None
     archived_at: datetime | None
     created_at: datetime
     updated_at: datetime

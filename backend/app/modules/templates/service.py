@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 import html
 import io
 from datetime import UTC, datetime
@@ -17,6 +18,7 @@ from app.modules.counterparties.models import Counterparty
 from app.modules.documents import service as doc_service
 from app.modules.documents.models import Document, DocumentVersion
 from app.modules.documents.schemas import DocumentItem
+from app.modules.templates.duplicates import find_duplicate_templates
 from app.modules.templates.models import Clause, ClauseVersion, Template, TemplateVersion
 from app.modules.templates.renderer import (
     extract_placeholders,
@@ -24,6 +26,8 @@ from app.modules.templates.renderer import (
     html_to_plain_text,
     render_docx_bytes,
     render_pdf_bytes,
+    render_tiptap_docx_bytes,
+    render_tiptap_pdf_bytes,
     substitute_variables,
     tiptap_json_to_html,
     tiptap_json_to_text,
@@ -35,6 +39,8 @@ from app.modules.templates.schemas import (
     ClauseVersionCreateRequest,
     ClauseVersionItem,
     TemplateCreateRequest,
+    TemplateDuplicateCandidate,
+    TemplateDuplicateCheckRequest,
     TemplateGenerateRequest,
     TemplateItem,
     TemplatePreviewRequest,
@@ -351,6 +357,26 @@ async def list_template_versions(
     return [_tmpl_ver_item(v) for v in rows]
 
 
+async def check_template_duplicates(
+    db: AsyncSession, *, ctx: TenantContext, payload: TemplateDuplicateCheckRequest
+) -> list[TemplateDuplicateCandidate]:
+    plain_text = (
+        payload.content_text
+        or tiptap_json_to_text(payload.content_json)
+        or html_to_plain_text(payload.content_html)
+    )
+    keys = extract_placeholders(plain_text)
+    return await find_duplicate_templates(
+        db,
+        organization_id=ctx.organization_id,
+        name=payload.name,
+        category_id=payload.category_id,
+        plain_text=plain_text,
+        placeholder_keys=keys,
+        exclude_template_id=payload.exclude_template_id,
+    )
+
+
 async def create_template(
     db: AsyncSession, *, ctx: TenantContext, payload: TemplateCreateRequest
 ) -> TemplateItem:
@@ -366,6 +392,27 @@ async def create_template(
         if not cat:
             raise NotFoundError("Contract category not found.")
 
+    html_val = payload.content_html or tiptap_json_to_html(payload.content_json)
+    text_val = tiptap_json_to_text(payload.content_json) or html_to_plain_text(html_val)
+    extracted_keys = extract_placeholders(text_val)
+
+    if not payload.ignore_duplicate_warning:
+        matches = await find_duplicate_templates(
+            db,
+            organization_id=ctx.organization_id,
+            name=payload.name,
+            category_id=payload.category_id,
+            plain_text=text_val,
+            placeholder_keys=extracted_keys,
+        )
+        if matches:
+            raise AppError(
+                "A similar contract template already exists in your organization.",
+                code="DUPLICATE_TEMPLATE_DETECTED",
+                status_code=409,
+                details=[m.model_dump(mode="json") for m in matches],
+            )
+
     tmpl = Template(
         organization_id=ctx.organization_id,
         name=payload.name.strip(),
@@ -378,9 +425,7 @@ async def create_template(
     db.add(tmpl)
     await db.flush()
 
-    html_val = payload.content_html or tiptap_json_to_html(payload.content_json)
-    text_val = tiptap_json_to_text(payload.content_json) or html_to_plain_text(html_val)
-    auto_schema = _build_default_schema(extract_placeholders(text_val))
+    auto_schema = _build_default_schema(extracted_keys)
     schema_list = (
         [v.model_dump() for v in payload.variables_schema]
         if payload.variables_schema
@@ -425,6 +470,8 @@ async def create_template_from_upload(
     content_type: str,
     data: bytes,
     change_note: str | None = None,
+    access_scope: str = "organization",
+    ignore_duplicate_warning: bool = False,
 ) -> TemplateItem:
     """Create a contract template by uploading a DOCX (or TXT/MD) source file to object storage."""
     if not data:
@@ -466,6 +513,25 @@ async def create_template_from_upload(
             status_code=422,
         )
 
+    if not ignore_duplicate_warning:
+        file_sha = hashlib.sha256(data).hexdigest()
+        matches = await find_duplicate_templates(
+            db,
+            organization_id=ctx.organization_id,
+            name=name,
+            category_id=category_id,
+            plain_text=plain_text,
+            file_sha256=file_sha,
+            placeholder_keys=keys,
+        )
+        if matches:
+            raise AppError(
+                "A similar contract template already exists in your organization.",
+                code="DUPLICATE_TEMPLATE_DETECTED",
+                status_code=409,
+                details=[m.model_dump(mode="json") for m in matches],
+            )
+
     doc, doc_ver = await doc_service.create_system_document(
         db,
         ctx=ctx,
@@ -478,12 +544,14 @@ async def create_template_from_upload(
         source_type="template_upload",
     )
 
+    safe_scope = access_scope if access_scope in ("organization", "restricted") else "organization"
     tmpl = Template(
         organization_id=ctx.organization_id,
         name=name.strip(),
         description=description,
         category_id=category_id,
         template_format=tmpl_format,
+        access_scope=safe_scope,
         created_by_user_id=ctx.user_id,
     )
     db.add(tmpl)
@@ -879,6 +947,251 @@ async def preview_template(
     )
 
 
+def _safe_filename(raw: str, ext: str) -> str:
+    cleaned = "".join(ch if ch.isalnum() or ch in (" ", "-", "_", ".") else "_" for ch in raw)
+    cleaned = "_".join(cleaned.strip().split())[:120] or "template"
+    if not cleaned.lower().endswith(f".{ext}"):
+        cleaned = f"{cleaned}.{ext}"
+    return cleaned
+
+
+async def render_template_file_bytes(
+    db: AsyncSession,
+    *,
+    ctx: TenantContext,
+    template_id: UUID,
+    version_id: UUID | None = None,
+    output_format: str = "docx",
+    variables: dict[str, Any] | None = None,
+) -> tuple[bytes, str, str]:
+    """Return (file_bytes, mime_type, filename) for downloading or live previewing a template.
+
+    Enforces strict organization tenant isolation. Leaves {{placeholders}} intact
+    when `variables` is empty so template authors see the exact source layout.
+    """
+    t = (
+        await db.execute(
+            select(Template).where(
+                Template.id == template_id,
+                Template.organization_id == ctx.organization_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if not t:
+        raise NotFoundError("Template not found.")
+
+    target_ver_id = version_id or t.current_version_id
+    if not target_ver_id:
+        raise NotFoundError("Template version not found.")
+
+    ver = (
+        await db.execute(
+            select(TemplateVersion).where(
+                TemplateVersion.id == target_ver_id,
+                TemplateVersion.template_id == t.id,
+                TemplateVersion.organization_id == ctx.organization_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if not ver:
+        raise NotFoundError("Template version not found.")
+
+    provided = {k: v for k, v in (variables or {}).items() if v is not None and str(v) != ""}
+
+    # Native DOCX source file
+    if ver.docx_document_version_id:
+        if output_format == "pdf":
+            raise AppError(
+                "DOCX templates are previewed and downloaded natively in DOCX format.",
+                code="DOCX_PDF_UNSUPPORTED",
+                status_code=422,
+            )
+        src_ver = (
+            await db.execute(
+                select(DocumentVersion).where(
+                    DocumentVersion.id == ver.docx_document_version_id,
+                    DocumentVersion.organization_id == ctx.organization_id,
+                )
+            )
+        ).scalar_one_or_none()
+        if not src_ver:
+            raise NotFoundError("Template DOCX source file not found.")
+
+        raw_docx = await asyncio.to_thread(
+            doc_service._read_s3_object, src_ver.storage_bucket, src_ver.storage_key
+        )
+        filename = _safe_filename(
+            ver.original_filename or f"{t.name}_v{ver.version_number}", "docx"
+        )
+        if provided:
+
+            def _render_partial() -> bytes:
+                tpl = DocxTemplate(io.BytesIO(raw_docx))
+                # Merge with raw {{key}} defaults so unspecified fields remain visible
+                keys, _ = extract_placeholders_from_docx(raw_docx)
+                merged = {k: f"{{{{{k}}}}}" for k in keys}
+                merged.update(provided)
+                tpl.render(merged)
+                out = io.BytesIO()
+                tpl.save(out)
+                return out.getvalue()
+
+            file_bytes = await asyncio.to_thread(_render_partial)
+            return file_bytes, DOCX_MIME, filename
+        return raw_docx, DOCX_MIME, filename
+
+    # TipTap rich text template
+    has_rich_json = bool(isinstance(ver.content_json, dict) and ver.content_json.get("content"))
+    ext = "pdf" if output_format == "pdf" else "docx"
+    mime = "application/pdf" if ext == "pdf" else DOCX_MIME
+    filename = _safe_filename(f"{t.name}_v{ver.version_number}", ext)
+
+    if has_rich_json:
+        if ext == "pdf":
+            file_bytes = await asyncio.to_thread(
+                render_tiptap_pdf_bytes, t.name, ver.content_json, provided or None
+            )
+        else:
+            file_bytes = await asyncio.to_thread(
+                render_tiptap_docx_bytes, t.name, ver.content_json, provided or None
+            )
+        return file_bytes, mime, filename
+
+    raw_text = (
+        tiptap_json_to_text(ver.content_json) or html_to_plain_text(ver.content_html) or t.name
+    )
+    rendered_text = substitute_variables(raw_text, provided)[0] if provided else raw_text
+    if ext == "pdf":
+        file_bytes = await asyncio.to_thread(render_pdf_bytes, t.name, rendered_text)
+    else:
+        file_bytes = await asyncio.to_thread(render_docx_bytes, t.name, rendered_text)
+    return file_bytes, mime, filename
+
+
+async def create_template_webdav_session(
+    db: AsyncSession, *, ctx: TenantContext, template_id: UUID
+) -> dict[str, Any]:
+    """Open a contract template directly in MS Word / LibreOffice via WebDAV.
+
+    If the template originated in TipTap editor, materializes a DOCX backing
+    source document first so Word/LibreOffice can edit and save it back as a
+    new immutable TemplateVersion.
+    """
+    from app.modules.webdav.service import create_webdav_session
+
+    t = (
+        await db.execute(
+            select(Template).where(
+                Template.id == template_id,
+                Template.organization_id == ctx.organization_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if not t or not t.current_version_id:
+        raise NotFoundError("Template not found.")
+    ver = await db.get(TemplateVersion, t.current_version_id)
+    assert ver is not None
+
+    if ver.docx_document_version_id:
+        doc_ver = await db.get(DocumentVersion, ver.docx_document_version_id)
+        if not doc_ver or doc_ver.organization_id != ctx.organization_id:
+            raise NotFoundError("Template DOCX source file not found.")
+        doc_id = doc_ver.document_id
+    else:
+        file_bytes, _, filename = await render_template_file_bytes(
+            db, ctx=ctx, template_id=t.id, version_id=ver.id, output_format="docx"
+        )
+        doc, doc_ver = await doc_service.create_system_document(
+            db,
+            ctx=ctx,
+            title=f"Template: {t.name}",
+            filename=filename,
+            mime_type=DOCX_MIME,
+            data=file_bytes,
+            document_type="template_source",
+            contract_id=None,
+            source_type="template_upload",
+        )
+        ver.docx_document_version_id = doc_ver.id
+        ver.original_filename = filename
+        ver.mime_type = DOCX_MIME
+        doc_id = doc.id
+        await db.commit()
+
+    sess = await create_webdav_session(db, ctx=ctx, document_id=doc_id, can_write=True)
+    await record_audit_log(
+        db,
+        action="template.webdav.opened",
+        resource_type="template",
+        resource_id=t.id,
+        organization_id=ctx.organization_id,
+        actor_user_id=ctx.user_id,
+        metadata={
+            "actor_name": ctx.user.full_name,
+            "actor_email": ctx.user.email,
+            "version_number": ver.version_number,
+        },
+    )
+    await db.commit()
+    return sess
+
+
+async def list_template_logs(
+    db: AsyncSession, *, ctx: TenantContext, template_id: UUID
+) -> list[dict[str, Any]]:
+    from app.modules.audit.models import AuditLog
+    from app.modules.auth.models import User
+
+    t = (
+        await db.execute(
+            select(Template).where(
+                Template.id == template_id,
+                Template.organization_id == ctx.organization_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if not t:
+        raise NotFoundError("Template not found.")
+
+    audits = (
+        (
+            await db.execute(
+                select(AuditLog)
+                .where(
+                    AuditLog.organization_id == ctx.organization_id,
+                    AuditLog.resource_type == "template",
+                    AuditLog.resource_id == t.id,
+                )
+                .order_by(AuditLog.created_at.desc())
+                .limit(100)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    user_ids = {a.actor_user_id for a in audits if a.actor_user_id}
+    users_by_id: dict[UUID, User] = {}
+    if user_ids:
+        u_rows = (await db.execute(select(User).where(User.id.in_(user_ids)))).scalars().all()
+        users_by_id = {u.id: u for u in u_rows}
+
+    return [
+        {
+            "id": str(a.id),
+            "action": a.action,
+            "actor_name": users_by_id[a.actor_user_id].full_name
+            if a.actor_user_id in users_by_id
+            else (a.metadata_json or {}).get("actor_name", "System"),
+            "actor_email": users_by_id[a.actor_user_id].email
+            if a.actor_user_id in users_by_id
+            else (a.metadata_json or {}).get("actor_email"),
+            "after_state": a.after_state,
+            "created_at": a.created_at.isoformat(),
+        }
+        for a in audits
+    ]
+
+
 async def generate_document_from_template(
     db: AsyncSession,
     *,
@@ -936,18 +1249,35 @@ async def generate_document_from_template(
         mime = DOCX_MIME
         filename = f"{doc_title}.docx"
     else:
-        raw_text = (
-            tiptap_json_to_text(ver.content_json) or html_to_plain_text(ver.content_html) or t.name
-        )
-        rendered_text, _ = substitute_variables(raw_text, variables)
-        if payload.output_format == "docx":
-            file_bytes = await asyncio.to_thread(render_docx_bytes, doc_title, rendered_text)
-            mime = DOCX_MIME
-            filename = f"{doc_title}.docx"
+        has_rich_json = bool(isinstance(ver.content_json, dict) and ver.content_json.get("content"))
+        if has_rich_json:
+            if payload.output_format == "docx":
+                file_bytes = await asyncio.to_thread(
+                    render_tiptap_docx_bytes, doc_title, ver.content_json, variables
+                )
+                mime = DOCX_MIME
+                filename = f"{doc_title}.docx"
+            else:
+                file_bytes = await asyncio.to_thread(
+                    render_tiptap_pdf_bytes, doc_title, ver.content_json, variables
+                )
+                mime = "application/pdf"
+                filename = f"{doc_title}.pdf"
         else:
-            file_bytes = await asyncio.to_thread(render_pdf_bytes, doc_title, rendered_text)
-            mime = "application/pdf"
-            filename = f"{doc_title}.pdf"
+            raw_text = (
+                tiptap_json_to_text(ver.content_json)
+                or html_to_plain_text(ver.content_html)
+                or t.name
+            )
+            rendered_text, _ = substitute_variables(raw_text, variables)
+            if payload.output_format == "docx":
+                file_bytes = await asyncio.to_thread(render_docx_bytes, doc_title, rendered_text)
+                mime = DOCX_MIME
+                filename = f"{doc_title}.docx"
+            else:
+                file_bytes = await asyncio.to_thread(render_pdf_bytes, doc_title, rendered_text)
+                mime = "application/pdf"
+                filename = f"{doc_title}.pdf"
 
     doc, doc_ver = await doc_service.create_system_document(
         db,

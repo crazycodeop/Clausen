@@ -49,6 +49,15 @@ describe("Phase 2 Auth UI", () => {
           }),
           { status: 200, headers: { "Content-Type": "application/json" } }
         )
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            is_owner: true,
+            permissions: ["contracts:contract:read"],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
       );
     vi.stubGlobal("fetch", fetchMock);
 
@@ -72,7 +81,7 @@ describe("Phase 2 Auth UI", () => {
     await user.click(screen.getByRole("button", { name: /verify & sign in/i }));
 
     await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(fetchMock).toHaveBeenCalledTimes(3);
     });
   });
 
@@ -98,6 +107,6 @@ describe("Phase 2 Auth UI", () => {
     await user.type(screen.getByLabelText(/password/i), "UniquePassphrase2026");
     await user.click(screen.getByRole("button", { name: /create account/i }));
 
-    expect(await screen.findByText(/verify your email address/i)).toBeInTheDocument();
+    expect(await screen.findByText(/check your email/i)).toBeInTheDocument();
   });
 });

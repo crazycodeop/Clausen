@@ -46,8 +46,16 @@ class DocumentVersionItem(BaseModel):
     page_count: int | None
     extracted_text: str | None
     source_type: str
+    draft_stage: str = "internal_draft"
+    ai_summary: str | None = None
+    ai_summary_status: str = "none"
+    ai_summary_generated_at: datetime | None = None
+    ai_summary_model: str | None = None
     version_description: str | None = None
     restored_from_version_id: UUID | None
+    rendered_pdf_status: str = "none"
+    rendered_pdf_page_count: int | None = None
+    rendered_pdf_error: str | None = None
     uploaded_by_user_id: UUID | None = None
     created_at: datetime
 
@@ -80,6 +88,15 @@ class DownloadUrlResponse(BaseModel):
     filename: str
     mime_type: str
     expires_in_seconds: int
+
+
+class PreviewPdfUrlResponse(BaseModel):
+    download_url: str
+    filename: str
+    mime_type: str = "application/pdf"
+    page_count: int | None = None
+    status: str = "ready"
+    expires_in_seconds: int = 300
 
 
 class DiffHunk(BaseModel):

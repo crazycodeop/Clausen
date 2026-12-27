@@ -3,110 +3,50 @@
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { CheckCircle2, MailCheck, XCircle } from "lucide-react";
+import { Alert, Spin } from "antd";
 import { AuthSplitLayout } from "@/components/auth/AuthSplitLayout";
-import { FormField } from "@/components/form-field";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { apiRequest } from "@/services/apiClient";
 
-function VerifyEmailInner() {
-  const searchParams = useSearchParams();
-  const token = searchParams.get("token");
-
-  const [status, setStatus] = useState(token ? "verifying" : "idle");
-  const [message, setMessage] = useState("");
-  const [resendEmail, setResendEmail] = useState("");
+function VerifyInner() {
+  const sp = useSearchParams();
+  const token = sp.get("token") || "";
+  const [status, setStatus] = useState(token ? "verifying" : "missing");
 
   useEffect(() => {
     if (!token) return;
-    let active = true;
     apiRequest("/auth/verify-email", {
       method: "POST",
-      skipAuth: true,
       organizationId: null,
       body: JSON.stringify({ token }),
     })
-      .then((user) => {
-        if (!active) return;
-        setStatus("verified");
-        setMessage(`Email ${user.email} is verified. You can now sign in.`);
-      })
-      .catch((err) => {
-        if (!active) return;
-        setStatus("error");
-        setMessage(err.message || "Verification link is invalid or expired.");
-      });
-    return () => {
-      active = false;
-    };
+      .then(() => setStatus("done"))
+      .catch(() => setStatus("error"));
   }, [token]);
-
-  async function handleResend(e) {
-    e.preventDefault();
-    try {
-      await apiRequest("/auth/resend-verification", {
-        method: "POST",
-        skipAuth: true,
-        organizationId: null,
-        body: JSON.stringify({ email: resendEmail }),
-      });
-      setMessage("If that account is unverified, a fresh email has been sent.");
-    } catch (err) {
-      setMessage(err.message || "Unable to resend verification.");
-    }
-  }
 
   return (
     <AuthSplitLayout>
-      <div className="space-y-4">
-        {status === "verified" ? (
-          <CheckCircle2 className="size-6 text-success" strokeWidth={1.75} />
-        ) : status === "error" ? (
-          <XCircle className="size-6 text-destructive" strokeWidth={1.75} />
-        ) : (
-          <MailCheck className="size-6 text-muted-foreground" strokeWidth={1.75} />
-        )}
-
-        <div className="space-y-1">
-          <h1 className="text-xl font-semibold tracking-tight text-foreground">
-            {status === "verified"
-              ? "Email verified"
-              : status === "error"
-                ? "Verification failed"
-                : "Email verification"}
-          </h1>
-
-          <p className="text-sm text-muted-foreground">
-            {status === "verifying"
-              ? "Confirming your verification link..."
-              : message || "Enter your work email to request a new verification link."}
-          </p>
+      <h1 style={{ fontSize: 22, fontWeight: 600, margin: "0 0 12px" }}>
+        Email verification
+      </h1>
+      {status === "verifying" ? (
+        <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13 }}>
+          <Spin size="small" /> Verifying your email...
         </div>
-
-        {status === "verified" ? (
-          <Button asChild size="lg" className="w-full">
-            <Link href="/login">Sign In</Link>
-          </Button>
-        ) : (
-          <form onSubmit={handleResend} className="space-y-3 pt-1">
-            <FormField label="Work email" htmlFor="resend-email">
-              <Input
-                id="resend-email"
-                type="email"
-                required
-                className="h-9"
-                value={resendEmail}
-                onChange={(e) => setResendEmail(e.target.value)}
-                placeholder="counsel@company.com"
-              />
-            </FormField>
-            <Button type="submit" variant="secondary" size="lg" className="w-full">
-              Resend Verification Email
-            </Button>
-          </form>
-        )}
-      </div>
+      ) : null}
+      {status === "done" ? (
+        <Alert
+          type="success"
+          showIcon
+          title={
+            <span>
+              Email verified. <Link href="/login">Sign in</Link>
+            </span>
+          }
+        />
+      ) : null}
+      {status === "error" || status === "missing" ? (
+        <Alert type="error" showIcon title="Invalid or expired verification link." />
+      ) : null}
     </AuthSplitLayout>
   );
 }
@@ -114,7 +54,7 @@ function VerifyEmailInner() {
 export default function VerifyEmailPage() {
   return (
     <Suspense fallback={null}>
-      <VerifyEmailInner />
+      <VerifyInner />
     </Suspense>
   );
 }

@@ -11,24 +11,11 @@ vi.mock("@/context/AuthContext", () => ({
   }),
 }));
 
-vi.mock("@/context/CommandPaletteContext", () => ({
-  useCommandPalette: () => ({ isOpen: false, open: vi.fn(), close: vi.fn() }),
-}));
-
 vi.mock("@/components/toast-provider", () => ({
   useToast: () => ({ notify: vi.fn() }),
 }));
 
 vi.mock("@/services/apiClient", () => ({
-  fetchApiHealth: vi.fn().mockResolvedValue({
-    status: "ok",
-    runtime_mode: "docker-dev",
-    capabilities: {
-      celery_workers: true,
-      heavy_doc_processing: true,
-      ai_default_llm_provider: "local",
-    },
-  }),
   apiRequest: vi.fn().mockImplementation((path) => {
     if (path.startsWith("/analytics/dashboard")) {
       return Promise.resolve({
@@ -39,31 +26,23 @@ vi.mock("@/services/apiClient", () => ({
           expiring_30d: 1,
           pending_approvals: 2,
           open_obligations: 5,
-          overdue_obligations: 0,
-          avg_approval_turnaround_hours: 4.5,
         },
-        by_status: [{ status_name: "Active", count: 3, total_value: 200000 }],
-        by_category: [],
-        top_counterparties: [],
+        team_workload: [],
       });
     }
     if (path.startsWith("/signatures/requests")) {
       return Promise.resolve([
         {
           id: "sig-1",
+          contract_id: "c-1",
           title: "Enterprise MSA Envelope",
           is_sandbox: true,
           sandbox_disclaimer: "SANDBOX / NON-BINDING TEST SIGNATURE",
           status: "sent",
+          signing_placement_mode: "footer",
           participants: [{ name: "Alice", status: "sent" }],
         },
       ]);
-    }
-    if (path.startsWith("/ai/config")) {
-      return Promise.resolve({
-        llm_provider: "local",
-        tokens_used_current_month: 1200,
-      });
     }
     return Promise.resolve([]);
   }),
@@ -81,31 +60,27 @@ function renderWithQuery(ui) {
   return render(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
 }
 
-describe("Workspace Pages (Phases 10-12)", () => {
+describe("Ant Design Workspace Pages", () => {
   it("renders Dashboard portfolio metrics", async () => {
     renderWithQuery(<DashboardPage />);
     expect(await screen.findByText("Dashboard")).toBeInTheDocument();
-    expect(await screen.findByText("$250,000")).toBeInTheDocument();
+    expect(await screen.findByText("₹2,50,000")).toBeInTheDocument();
     expect(await screen.findByText("Portfolio value")).toBeInTheDocument();
   });
 
   it("renders mandatory sandbox legal disclaimer on Signatures page", async () => {
     renderWithQuery(<SignaturesPage />);
     expect(await screen.findByText("Signatures")).toBeInTheDocument();
-    expect(
-      await screen.findByText("SANDBOX / NON-BINDING TEST SIGNATURE")
-    ).toBeInTheDocument();
+    expect(await screen.findByText("SANDBOX / NON-BINDING TEST SIGNATURE")).toBeInTheDocument();
   });
 
-  it("renders AI Review workspace", async () => {
+  it("renders AI Review page", async () => {
     renderWithQuery(<AIWorkspacePage />);
     expect(await screen.findByText("AI Review")).toBeInTheDocument();
-    expect(await screen.findByText("Playbooks")).toBeInTheDocument();
   });
 
-  it("renders Reports and Audit workspace", async () => {
+  it("renders Reports page", async () => {
     renderWithQuery(<ReportsPage />);
     expect(await screen.findByText("Reports")).toBeInTheDocument();
-    expect(await screen.findByText("Generate Report")).toBeInTheDocument();
   });
 });

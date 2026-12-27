@@ -1,61 +1,67 @@
-import React from "react";
-import Link from "next/link";
-import {
-  Breadcrumb,
-  BreadcrumbItem,
-  BreadcrumbLink,
-  BreadcrumbList,
-  BreadcrumbPage,
-  BreadcrumbSeparator,
-} from "@/components/ui/breadcrumb";
-import { cn } from "@/lib/utils";
+"use client";
 
 export function PageHeader({
   title,
-  description,
-  breadcrumbs = [],
+  count = null,
+  subtitle = "",
   actions = null,
-  className,
+  breadcrumb = null,
 }) {
   return (
     <div
-      className={cn(
-        "flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between",
-        className
-      )}
+      style={{
+        display: "flex",
+        flexWrap: "wrap",
+        alignItems: "flex-end",
+        justifyContent: "space-between",
+        gap: 14,
+        marginBottom: 22,
+      }}
     >
-      <div className="min-w-0 space-y-0.5">
-        {breadcrumbs.length > 0 ? (
-          <Breadcrumb className="mb-1">
-            <BreadcrumbList className="text-xs">
-              {breadcrumbs.map((crumb, idx) => (
-                <React.Fragment key={`${crumb.label}-${idx}`}>
-                  {idx > 0 ? <BreadcrumbSeparator /> : null}
-                  <BreadcrumbItem>
-                    {crumb.href ? (
-                      <BreadcrumbLink asChild>
-                        <Link href={crumb.href}>{crumb.label}</Link>
-                      </BreadcrumbLink>
-                    ) : (
-                      <BreadcrumbPage>{crumb.label}</BreadcrumbPage>
-                    )}
-                  </BreadcrumbItem>
-                </React.Fragment>
-              ))}
-            </BreadcrumbList>
-          </Breadcrumb>
-        ) : null}
-        <h1 className="text-xl font-semibold tracking-tight text-foreground sm:text-[22px]">
-          {title}
-        </h1>
-        {description ? (
-          <p className="max-w-2xl text-[13px] text-muted-foreground">
-            {description}
+      <div style={{ minWidth: 0, flex: "1 1 260px" }}>
+        {breadcrumb ? <div style={{ marginBottom: 8 }}>{breadcrumb}</div> : null}
+        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+          <h1
+            style={{
+              margin: 0,
+              fontSize: 22,
+              fontWeight: 600,
+              lineHeight: "28px",
+              letterSpacing: "-0.025em",
+              color: "var(--cl-text)",
+            }}
+          >
+            {title}
+          </h1>
+          {count !== null && count !== undefined ? (
+            <span className="cl-count-pill">{count}</span>
+          ) : null}
+        </div>
+        {subtitle ? (
+          <p
+            style={{
+              margin: "4px 0 0",
+              fontSize: 13,
+              lineHeight: "19px",
+              color: "var(--cl-text-muted)",
+            }}
+          >
+            {subtitle}
           </p>
         ) : null}
       </div>
       {actions ? (
-        <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>
+        <div
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            alignItems: "center",
+            gap: 8,
+            flexShrink: 0,
+          }}
+        >
+          {actions}
+        </div>
       ) : null}
     </div>
   );

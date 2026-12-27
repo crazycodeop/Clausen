@@ -1,5 +1,5 @@
 /**
- * Cloudflare Worker Scheduled Trigger for PactForge CLM (`hosted_light` mode).
+ * Cloudflare Worker Scheduled Trigger for Clausen (`hosted_light` mode).
  *
  * Calls POST /api/v1/internal/jobs/drain every 10 minutes to process pending
  * outbox email retries, renewal reminder sweeps, and approval SLA escalations
@@ -25,7 +25,7 @@ export default {
       }
 
       const telemetry = await response.json();
-      console.log("PactForge drain completed:", JSON.stringify(telemetry));
+      console.log("Clausen drain completed:", JSON.stringify(telemetry));
       return telemetry;
     })();
 
@@ -34,7 +34,7 @@ export default {
 
   async fetch() {
     return new Response(
-      JSON.stringify({ service: "pactforge-clm-cron-drainer", status: "ok" }),
+      JSON.stringify({ service: "clausen-cron-drainer", status: "ok" }),
       { headers: { "Content-Type": "application/json" } }
     );
   },

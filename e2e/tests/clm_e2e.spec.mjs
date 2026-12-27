@@ -35,7 +35,7 @@ async function registerVerifiedUser(request, prefix, orgName) {
   return { email, password, orgId: regBody.organization.id };
 }
 
-test.describe("PactForge CLM E2E Critical Journeys", () => {
+test.describe("Clausen E2E Critical Journeys", () => {
   test("public SEO routes, auth registration -> Mailpit verify -> login -> workspace navigation -> CRM -> contract -> AI -> signatures -> cross-tenant isolation", async ({
     page,
     request,

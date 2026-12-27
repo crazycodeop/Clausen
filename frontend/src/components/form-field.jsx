@@ -1,46 +1,42 @@
-import { Label } from "@/components/ui/label";
-import { cn } from "@/lib/utils";
+"use client";
 
 export function FormField({
   label,
   htmlFor,
-  description,
-  error,
-  required,
-  rightSlot,
+  required = false,
+  error = "",
+  hint = "",
   children,
-  className,
+  className = "",
 }) {
   return (
-    <div className={cn("space-y-1.5", className)}>
-      {label || rightSlot ? (
-        <div className="flex items-center justify-between gap-2">
-          {label ? (
-            <Label
-              htmlFor={htmlFor}
-              className="text-xs font-medium text-foreground"
-            >
-              {label}
-              {required ? (
-                <span className="ml-0.5 text-destructive" aria-hidden="true">
-                  *
-                </span>
-              ) : null}
-            </Label>
-          ) : (
-            <span />
-          )}
-          {rightSlot}
-        </div>
+    <div className={className} style={{ display: "flex", flexDirection: "column", gap: 5 }}>
+      {label ? (
+        <label
+          htmlFor={htmlFor}
+          style={{
+            fontSize: 12.5,
+            fontWeight: 500,
+            lineHeight: "18px",
+            color: "var(--cl-text-secondary)",
+          }}
+        >
+          {label}
+          {required ? (
+            <span style={{ color: "var(--cl-danger-text)", marginLeft: 3 }}>*</span>
+          ) : null}
+        </label>
       ) : null}
       {children}
-      {description && !error ? (
-        <p className="text-[11px] leading-4 text-muted-foreground">{description}</p>
+      {hint && !error ? (
+        <div style={{ fontSize: 12, color: "var(--cl-text-muted)", lineHeight: "17px" }}>
+          {hint}
+        </div>
       ) : null}
       {error ? (
-        <p role="alert" className="text-[11px] font-medium leading-4 text-destructive">
+        <div style={{ fontSize: 12, color: "var(--cl-danger-text)", lineHeight: "17px" }}>
           {error}
-        </p>
+        </div>
       ) : null}
     </div>
   );

@@ -213,6 +213,7 @@ def _sec(doc: Document, number: str, heading: str, *paragraphs: str) -> None:
     hp = doc.add_paragraph()
     hp.paragraph_format.space_before = Pt(10)
     hp.paragraph_format.space_after = Pt(3)
+    hp.paragraph_format.keep_with_next = True
     hr = hp.add_run(f"{number}. {heading}")
     hr.bold = True
     hr.font.size = Pt(11.5)
@@ -230,6 +231,7 @@ def _add_signatures(
     hp = doc.add_paragraph()
     hp.paragraph_format.space_before = Pt(14)
     hp.paragraph_format.space_after = Pt(4)
+    hp.paragraph_format.keep_with_next = True
     hr = hp.add_run("SIGNATURES")
     hr.bold = True
     hr.font.size = Pt(11)
@@ -241,6 +243,7 @@ def _add_signatures(
         "authorized representatives as of the Effective Date."
     )
     p.paragraph_format.space_after = Pt(10)
+    p.paragraph_format.keep_with_next = True
 
     t = doc.add_table(rows=1, cols=2)
     t.alignment = WD_TABLE_ALIGNMENT.CENTER

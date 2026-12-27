@@ -1,1 +1,1 @@
-"""PactForge CLM Backend Package."""
+"""Clausen Backend Package."""

@@ -1,40 +1,54 @@
 "use client";
 
-import { useCallback } from "react";
-import { toast } from "sonner";
-import { Toaster } from "@/components/ui/sonner";
+import { createContext, useCallback, useContext, useMemo } from "react";
+import { App as AntApp } from "antd";
+import { AlertCircle, CheckCircle2, Info, X } from "lucide-react";
+
+const ToastContext = createContext({
+  notify: () => {},
+});
 
 export function ToastProvider({ children }) {
+  const { notification } = AntApp.useApp();
+
+  const notify = useCallback(
+    ({ title, description = "", tone = "info", durationMs = 4000 }) => {
+      const Icon =
+        tone === "success"
+          ? CheckCircle2
+          : tone === "danger" || tone === "error"
+            ? AlertCircle
+            : Info;
+      const color =
+        tone === "success"
+          ? "#047857"
+          : tone === "danger" || tone === "error"
+            ? "#b91c1c"
+            : tone === "warning"
+              ? "#b45309"
+              : "#1e4b7a";
+
+      const key = `${Date.now()}-${Math.random()}`;
+      notification.open({
+        key,
+        title,
+        description: description || undefined,
+        placement: "bottomRight",
+        duration: durationMs > 0 ? durationMs / 1000 : 0,
+        icon: <Icon size={17} style={{ color, marginTop: 2 }} />,
+        closeIcon: <X size={14} />,
+      });
+    },
+    [notification]
+  );
+
+  const value = useMemo(() => ({ notify }), [notify]);
+
   return (
-    <>
-      {children}
-      <Toaster position="bottom-right" richColors={false} closeButton />
-    </>
+    <ToastContext.Provider value={value}>{children}</ToastContext.Provider>
   );
 }
 
 export function useToast() {
-  const notify = useCallback(({ title, description, tone = "neutral" }) => {
-    const opts = description ? { description } : undefined;
-    switch (tone) {
-      case "success":
-        toast.success(title || description, description ? { description } : undefined);
-        break;
-      case "danger":
-      case "error":
-        toast.error(title || description, opts);
-        break;
-      case "warning":
-        toast.warning(title || description, opts);
-        break;
-      case "info":
-        toast.info(title || description, opts);
-        break;
-      default:
-        toast(title || description, opts);
-        break;
-    }
-  }, []);
-
-  return { notify };
+  return useContext(ToastContext);
 }

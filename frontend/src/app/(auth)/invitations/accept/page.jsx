@@ -2,98 +2,65 @@
 
 import { Suspense, useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
-import { AlertCircle, CheckCircle2 } from "lucide-react";
+import { useSearchParams } from "next/navigation";
+import { Alert, Button } from "antd";
 import { AuthSplitLayout } from "@/components/auth/AuthSplitLayout";
-import { FormField } from "@/components/form-field";
-import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { useAuth } from "@/context/AuthContext";
 import { apiRequest } from "@/services/apiClient";
 
-function AcceptInvitationInner() {
-  const searchParams = useSearchParams();
-  const router = useRouter();
-  const { isAuthenticated, refreshSession, switchOrganization } = useAuth();
-  const [token, setToken] = useState(searchParams.get("token") || "");
+function AcceptInner() {
+  const sp = useSearchParams();
+  const token = sp.get("token") || "";
+  const [status, setStatus] = useState("idle");
   const [error, setError] = useState("");
-  const [acceptedOrg, setAcceptedOrg] = useState(null);
-  const [loading, setLoading] = useState(false);
 
-  async function handleAccept(e) {
-    e.preventDefault();
-    setError("");
-    setLoading(true);
+  async function accept() {
+    setStatus("loading");
     try {
-      const workspace = await apiRequest("/invitations/accept", {
+      await apiRequest("/organizations/invitations/accept", {
         method: "POST",
         organizationId: null,
         body: JSON.stringify({ token }),
       });
-      setAcceptedOrg(workspace);
-      await refreshSession();
-      switchOrganization(workspace.id);
+      setStatus("done");
     } catch (err) {
-      setError(err.message || "Unable to accept invitation.");
-    } finally {
-      setLoading(false);
+      setError(err.message || "Could not accept invitation.");
+      setStatus("error");
     }
   }
 
   return (
     <AuthSplitLayout>
-      <div className="space-y-4">
-        {acceptedOrg ? (
-          <CheckCircle2 className="size-6 text-success" strokeWidth={1.75} />
-        ) : null}
-        <h1 className="text-xl font-semibold tracking-tight text-foreground">
-          {acceptedOrg ? `Joined ${acceptedOrg.name}` : "Accept invitation"}
-        </h1>
-
-        {error ? (
-          <Alert variant="destructive">
-            <AlertCircle className="size-4" />
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
-        ) : null}
-
-        {acceptedOrg ? (
-          <Button size="lg" className="w-full" onClick={() => router.push("/dashboard")}>
-            Open Workspace Dashboard
+      <h1 style={{ fontSize: 22, fontWeight: 600, margin: "0 0 12px" }}>
+        Accept Invitation
+      </h1>
+      {status === "done" ? (
+        <Alert
+          type="success"
+          showIcon
+          title={
+            <span>
+              Invitation accepted. <Link href="/dashboard">Open Dashboard</Link>
+            </span>
+          }
+        />
+      ) : (
+        <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+          <p style={{ fontSize: 13, color: "var(--cl-text-muted)", margin: 0 }}>
+            Accept your invitation to join this organization workspace.
+          </p>
+          {error ? <Alert type="error" showIcon title={error} /> : null}
+          <Button
+            type="primary"
+            size="large"
+            block
+            onClick={accept}
+            disabled={!token}
+            loading={status === "loading"}
+          >
+            Accept Invitation
           </Button>
-        ) : !isAuthenticated ? (
-          <div className="space-y-4 text-sm text-muted-foreground">
-            <p>
-              Sign in or create an account with the invited email address, then accept this invitation.
-            </p>
-            <div className="flex gap-2.5">
-              <Button asChild size="lg" className="flex-1">
-                <Link href="/login">Sign In</Link>
-              </Button>
-              <Button asChild variant="outline" size="lg" className="flex-1">
-                <Link href="/register">Register</Link>
-              </Button>
-            </div>
-          </div>
-        ) : (
-          <form onSubmit={handleAccept} className="space-y-4">
-            <FormField label="Invitation token" htmlFor="invite-token">
-              <Input
-                id="invite-token"
-                required
-                value={token}
-                onChange={(e) => setToken(e.target.value)}
-                placeholder="Paste invitation token"
-                className="h-9 font-mono-meta text-xs"
-              />
-            </FormField>
-            <Button type="submit" size="lg" className="w-full" loading={loading}>
-              Accept Invitation
-            </Button>
-          </form>
-        )}
-      </div>
+        </div>
+      )}
     </AuthSplitLayout>
   );
 }
@@ -101,7 +68,7 @@ function AcceptInvitationInner() {
 export default function AcceptInvitationPage() {
   return (
     <Suspense fallback={null}>
-      <AcceptInvitationInner />
+      <AcceptInner />
     </Suspense>
   );
 }

@@ -40,7 +40,7 @@ COMMON_WEAK_PASSWORDS = frozenset(
         "admin12345",
         "letmein1234",
         "welcome1234",
-        "pactforge123",
+        "clausen123",
     }
 )
 

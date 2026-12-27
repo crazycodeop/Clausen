@@ -81,6 +81,10 @@ class SignatureRequest(Base):
     provider_envelope_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     signing_order: Mapped[str] = mapped_column(String(32), nullable=False, default="sequential")
+    signing_placement_mode: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="footer"
+    )
+    signature_fields_snapshot: Mapped[list] = mapped_column(JSONBType, nullable=False, default=list)
     is_sandbox: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="sent")
     signed_document_version_id: Mapped[UUID | None] = mapped_column(nullable=True)
@@ -130,6 +134,20 @@ class SignatureParticipant(Base):
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="sent")
     signed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     provider_recipient_id: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    access_token_hash: Mapped[str | None] = mapped_column(String(64), nullable=True, unique=True)
+    access_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    post_sign_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    viewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    otp_required: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    otp_code_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    otp_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    otp_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    signature_data: Mapped[dict | None] = mapped_column(JSONBType, nullable=True)
+    decline_reason: Mapped[str | None] = mapped_column(String(1000), nullable=True)
 
 
 class SignatureEvent(Base):

@@ -1,5 +1,5 @@
 {
-  "name": "pactforge-clm-e2e",
+  "name": "clausen-e2e",
   "private": true,
   "scripts": {
     "test:e2e": "playwright test"

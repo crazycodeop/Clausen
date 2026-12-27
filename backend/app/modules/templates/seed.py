@@ -142,8 +142,8 @@ SAMPLE_TEMPLATES: list[dict[str, Any]] = [
                 "Currency",
                 "select",
                 required=True,
-                options=["USD", "EUR", "GBP", "INR"],
-                default="USD",
+                options=["INR", "USD", "EUR", "GBP"],
+                default="INR",
                 contract_field="currency",
             ),
             _field(
@@ -235,8 +235,8 @@ SAMPLE_TEMPLATES: list[dict[str, Any]] = [
                 "Currency",
                 "select",
                 required=True,
-                options=["USD", "EUR", "GBP", "INR"],
-                default="USD",
+                options=["INR", "USD", "EUR", "GBP"],
+                default="INR",
                 contract_field="currency",
             ),
             _field(
@@ -335,8 +335,8 @@ SAMPLE_TEMPLATES: list[dict[str, Any]] = [
                 "Currency",
                 "select",
                 required=True,
-                options=["USD", "EUR", "GBP", "INR"],
-                default="USD",
+                options=["INR", "USD", "EUR", "GBP"],
+                default="INR",
                 contract_field="currency",
             ),
             _field(
@@ -425,8 +425,8 @@ SAMPLE_TEMPLATES: list[dict[str, Any]] = [
                 "Currency",
                 "select",
                 required=True,
-                options=["USD", "EUR", "GBP", "INR"],
-                default="USD",
+                options=["INR", "USD", "EUR", "GBP"],
+                default="INR",
                 contract_field="currency",
             ),
             _field(

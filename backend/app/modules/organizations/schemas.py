@@ -10,7 +10,7 @@ class OrganizationCreateRequest(BaseModel):
     legal_name: str | None = Field(default=None, max_length=255)
     industry: str | None = Field(default=None, max_length=100)
     country_code: str | None = Field(default=None, min_length=2, max_length=2)
-    default_currency: str = Field(default="USD", min_length=3, max_length=3)
+    default_currency: str = Field(default="INR", min_length=3, max_length=3)
     timezone: str = Field(default="UTC", max_length=64)
     contract_number_prefix: str = Field(default="CON", min_length=2, max_length=32)
 

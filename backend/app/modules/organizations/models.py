@@ -34,7 +34,7 @@ class Organization(Base):
     legal_name: Mapped[str | None] = mapped_column(String(255), nullable=True)
     industry: Mapped[str | None] = mapped_column(String(100), nullable=True)
     country_code: Mapped[str | None] = mapped_column(String(2), nullable=True)
-    default_currency: Mapped[str] = mapped_column(String(3), nullable=False, default="USD")
+    default_currency: Mapped[str] = mapped_column(String(3), nullable=False, default="INR")
     timezone: Mapped[str] = mapped_column(String(64), nullable=False, default="UTC")
     contract_number_prefix: Mapped[str] = mapped_column(String(32), nullable=False, default="CON")
     contract_number_seq: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)

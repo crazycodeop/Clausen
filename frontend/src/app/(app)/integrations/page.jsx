@@ -1,517 +1,293 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, KeyRound, RefreshCw, ShieldCheck, Trash2, Webhook } from "lucide-react";
+import { Button, Checkbox, Col, Input, Modal, Row } from "antd";
+import { Plus, X } from "lucide-react";
 import { DataTable } from "@/components/data-table";
 import { FormField } from "@/components/form-field";
 import { PageHeader } from "@/components/page-header";
 import { StatusBadge, StatusPill } from "@/components/status-badge";
 import { useToast } from "@/components/toast-provider";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/context/AuthContext";
 import { apiRequest } from "@/services/apiClient";
+
+const DEFAULT_BASE_URL = "https://demo.docusign.net/restapi";
 
 export default function IntegrationsPage() {
   const queryClient = useQueryClient();
   const { notify } = useToast();
   const { isAuthenticated, activeOrganizationId } = useAuth();
 
-  const [category, setCategory] = useState("ai");
-  const [providerCode, setProviderCode] = useState("groq");
-  const [label, setLabel] = useState("");
-  const [apiKey, setApiKey] = useState("");
-  const [baseUrl, setBaseUrl] = useState("");
-  const [submittingCred, setSubmittingCred] = useState(false);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [accountId, setAccountId] = useState("08b54f23-23e2-4e95-b200-8c6d79e06f90");
+  const [userId, setUserId] = useState("78a83492-24a7-4b7f-ac52-de097e10fa38");
+  const [baseUrl, setBaseUrl] = useState(DEFAULT_BASE_URL);
+  const [accessToken, setAccessToken] = useState("");
+  const [makeDefault, setMakeDefault] = useState(false);
+  const [saving, setSaving] = useState(false);
 
-  const [webhookUrl, setWebhookUrl] = useState("");
-  const [webhookDesc, setWebhookDesc] = useState("");
-  const [webhookEvents, setWebhookEvents] = useState("contract.created,signature.completed");
-  const [newSigningSecret, setNewSigningSecret] = useState(null);
-  const [selectedCredentialId, setSelectedCredentialId] = useState(null);
-  const [selectedWebhookId, setSelectedWebhookId] = useState(null);
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.location.hash.includes("access_token=")) {
+      return undefined;
+    }
+    const params = new URLSearchParams(window.location.hash.slice(1));
+    const tok = params.get("access_token");
+    if (!tok) return undefined;
+    const id = window.setTimeout(() => {
+      setAccessToken(tok);
+      setModalOpen(true);
+      window.history.replaceState(null, "", window.location.pathname + window.location.search);
+    }, 0);
+    return () => window.clearTimeout(id);
+  }, []);
 
-  const credentialsQuery = useQuery({
-    queryKey: ["integrations", activeOrganizationId],
+  const credsQuery = useQuery({
+    queryKey: ["integrations-creds", activeOrganizationId],
     queryFn: () => apiRequest("/integrations"),
     enabled: isAuthenticated && Boolean(activeOrganizationId),
   });
 
-  const webhooksQuery = useQuery({
-    queryKey: ["webhooks", activeOrganizationId],
-    queryFn: () => apiRequest("/webhooks"),
+  const providersQuery = useQuery({
+    queryKey: ["sig-providers", activeOrganizationId],
+    queryFn: () => apiRequest("/signatures/providers"),
     enabled: isAuthenticated && Boolean(activeOrganizationId),
   });
 
-  const credLogsQuery = useQuery({
-    queryKey: ["integration-logs", activeOrganizationId, selectedCredentialId],
-    queryFn: () => apiRequest(`/integrations/${selectedCredentialId}/logs`),
-    enabled: isAuthenticated && Boolean(activeOrganizationId) && Boolean(selectedCredentialId),
-  });
-
-  const webhookDeliveriesQuery = useQuery({
-    queryKey: ["webhook-deliveries", activeOrganizationId, selectedWebhookId],
-    queryFn: () => apiRequest(`/webhooks/${selectedWebhookId}/deliveries`),
-    enabled: isAuthenticated && Boolean(activeOrganizationId) && Boolean(selectedWebhookId),
-  });
-
-  async function handleCreateCredential(e) {
-    e.preventDefault();
-    if (!label.trim() || !apiKey.trim()) return;
-    setSubmittingCred(true);
-    try {
-      await apiRequest("/integrations", {
-        method: "POST",
-        body: JSON.stringify({
-          category,
-          provider_code: providerCode.trim(),
-          label: label.trim(),
-          secret_payload: { api_key: apiKey.trim() },
-          config_metadata: baseUrl.trim() ? { base_url: baseUrl.trim() } : {},
-        }),
-      });
-      setLabel("");
-      setApiKey("");
-      setBaseUrl("");
-      queryClient.invalidateQueries({ queryKey: ["integrations", activeOrganizationId] });
-      notify({ title: "Encrypted credential stored", tone: "success" });
-    } catch (err) {
-      notify({ title: "Credential error", description: err.message, tone: "danger" });
-    } finally {
-      setSubmittingCred(false);
-    }
-  }
-
-  async function handleTestCredential(id) {
-    try {
-      const res = await apiRequest(`/integrations/${id}/test`, { method: "POST" });
-      queryClient.invalidateQueries({ queryKey: ["integrations", activeOrganizationId] });
+  async function handleConnectDocuSign() {
+    if (!accountId.trim() || !accessToken.trim()) {
       notify({
-        title: res.ok ? "Connection healthy" : "Connection check failed",
-        description: `${res.provider} (${res.latency_ms}ms)`,
-        tone: res.ok ? "success" : "danger",
+        title: "Enter your API Account ID and Access Token",
+        tone: "danger",
       });
-    } catch (err) {
-      notify({ title: "Test failed", description: err.message, tone: "danger" });
+      return;
     }
-  }
-
-  async function handleRevokeCredential(id) {
+    setSaving(true);
     try {
-      await apiRequest(`/integrations/${id}`, { method: "DELETE" });
-      queryClient.invalidateQueries({ queryKey: ["integrations", activeOrganizationId] });
-      notify({ title: "Credential revoked", tone: "neutral" });
-    } catch (err) {
-      notify({ title: "Revoke failed", description: err.message, tone: "danger" });
-    }
-  }
+      const normalizedBase = baseUrl.trim().replace(/\/+$/, "") || DEFAULT_BASE_URL;
+      const finalBase = normalizedBase.endsWith("/restapi")
+        ? normalizedBase
+        : `${normalizedBase}/restapi`;
 
-  async function handleCreateWebhook(e) {
-    e.preventDefault();
-    if (!webhookUrl.trim()) return;
-    try {
-      const events = webhookEvents
-        .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean);
-      const res = await apiRequest("/webhooks", {
+      const cred = await apiRequest("/integrations", {
         method: "POST",
         body: JSON.stringify({
-          url: webhookUrl.trim(),
-          description: webhookDesc.trim() || null,
-          subscribed_events: events.length > 0 ? events : ["*"],
+          category: "signature",
+          provider_code: "docusign",
+          label: "DocuSign Developer Sandbox",
+          secret_payload: {
+            account_id: accountId.trim(),
+            access_token: accessToken.trim(),
+            base_url: finalBase,
+          },
+          config_metadata: {
+            user_id: userId.trim() || null,
+            account_id: accountId.trim(),
+            base_url: finalBase,
+            environment: "sandbox",
+          },
         }),
       });
-      setWebhookUrl("");
-      setWebhookDesc("");
-      setNewSigningSecret(res.signing_secret);
-      queryClient.invalidateQueries({ queryKey: ["webhooks", activeOrganizationId] });
-      notify({ title: "Webhook endpoint registered", tone: "success" });
-    } catch (err) {
-      notify({ title: "Webhook failed", description: err.message, tone: "danger" });
-    }
-  }
 
-  async function handleToggleWebhook(endpoint) {
-    try {
-      await apiRequest(`/webhooks/${endpoint.id}`, {
-        method: "PATCH",
-        body: JSON.stringify({ is_active: !endpoint.is_active }),
+      await apiRequest("/signatures/providers", {
+        method: "POST",
+        body: JSON.stringify({
+          provider_code: "docusign",
+          display_name: "DocuSign Developer Sandbox",
+          environment: "sandbox",
+          credential_id: cred.id,
+          settings: {
+            base_url: finalBase,
+            account_id: accountId.trim(),
+          },
+          is_default: makeDefault,
+        }),
       });
-      queryClient.invalidateQueries({ queryKey: ["webhooks", activeOrganizationId] });
-    } catch (err) {
-      notify({ title: "Update failed", description: err.message, tone: "danger" });
-    }
-  }
 
-  async function handleDeleteWebhook(id) {
-    try {
-      await apiRequest(`/webhooks/${id}`, { method: "DELETE" });
-      queryClient.invalidateQueries({ queryKey: ["webhooks", activeOrganizationId] });
-      notify({ title: "Webhook deleted", tone: "neutral" });
+      setAccessToken("");
+      setModalOpen(false);
+      queryClient.invalidateQueries({ queryKey: ["integrations-creds"] });
+      queryClient.invalidateQueries({ queryKey: ["sig-providers"] });
+      notify({ title: "DocuSign Sandbox connected", tone: "success" });
     } catch (err) {
-      notify({ title: "Delete failed", description: err.message, tone: "danger" });
+      notify({
+        title: "Could not connect DocuSign",
+        description: err.message,
+        tone: "danger",
+      });
+    } finally {
+      setSaving(false);
     }
   }
 
   return (
-    <div className="w-full space-y-6">
+    <div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
       <PageHeader
         title="Integrations"
+        subtitle="Encrypted credentials for external signing, email, and AI providers."
         actions={
-          <StatusBadge tone="neutral" className="h-6 px-2.5">
-            <ShieldCheck className="size-3.5" />
-            Encrypted at rest
-          </StatusBadge>
+          <Button
+            type="primary"
+            icon={<Plus size={14} />}
+            onClick={() => setModalOpen(true)}
+          >
+            Connect DocuSign Sandbox
+          </Button>
         }
       />
 
-      <Tabs defaultValue="credentials">
-        <div className="border-b border-border">
-          <TabsList variant="line" className="h-10">
-            <TabsTrigger value="credentials">
-              <KeyRound className="size-3.5" />
-              Encrypted Credentials
-            </TabsTrigger>
-            <TabsTrigger value="webhooks">
-              <Webhook className="size-3.5" />
-              Outbound Webhooks
-            </TabsTrigger>
-          </TabsList>
-        </div>
-
-        <TabsContent value="credentials" className="mt-4 space-y-5">
-          <Card className="py-5">
-            <CardContent className="px-5">
-              <form
-                onSubmit={handleCreateCredential}
-                className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-[1fr_0.9fr_1.35fr_1fr_1.15fr_auto]"
-              >
-                <FormField label="Category" htmlFor="cred-category">
-                  <NativeSelect
-                    id="cred-category"
-                    className="w-full"
-                    value={category}
-                    onChange={(e) => setCategory(e.target.value)}
-                  >
-                    <NativeSelectOption value="ai">AI Provider</NativeSelectOption>
-                    <NativeSelectOption value="signature">Signature</NativeSelectOption>
-                    <NativeSelectOption value="email">Email Delivery</NativeSelectOption>
-                    <NativeSelectOption value="storage">Cloud Storage</NativeSelectOption>
-                    <NativeSelectOption value="webhook_signing">
-                      Webhook Signing
-                    </NativeSelectOption>
-                  </NativeSelect>
-                </FormField>
-                <FormField label="Provider Code" htmlFor="cred-provider" required>
-                  <Input
-                    id="cred-provider"
-                    value={providerCode}
-                    onChange={(e) => setProviderCode(e.target.value)}
-                    placeholder="groq / openai / docusign"
-                    required
-                  />
-                </FormField>
-                <FormField label="Label" htmlFor="cred-label" required>
-                  <Input
-                    id="cred-label"
-                    value={label}
-                    onChange={(e) => setLabel(e.target.value)}
-                    placeholder="Production Provider Key"
-                    required
-                  />
-                </FormField>
-                <FormField label="Key / Secret" htmlFor="cred-key" required>
-                  <Input
-                    id="cred-key"
-                    type="password"
-                    value={apiKey}
-                    onChange={(e) => setApiKey(e.target.value)}
-                    placeholder="Enter secret key"
-                    required
-                  />
-                </FormField>
-                <FormField label="Endpoint URL" htmlFor="cred-url">
-                  <Input
-                    id="cred-url"
-                    value={baseUrl}
-                    onChange={(e) => setBaseUrl(e.target.value)}
-                    placeholder="https://..."
-                  />
-                </FormField>
-                <div className="flex items-end">
-                  <Button type="submit" loading={submittingCred} className="w-full">
-                    Store Credential
-                  </Button>
-                </div>
-              </form>
-            </CardContent>
-          </Card>
-
-          <DataTable
-            columns={[
-              { key: "label", header: "Label" },
-              {
-                key: "category",
-                header: "Category",
-                render: (c) => <StatusBadge tone="neutral">{c.category}</StatusBadge>,
-              },
-              {
-                key: "provider_code",
-                header: "Provider",
-                cellClassName: "font-mono-meta text-xs",
-              },
-              {
-                key: "secret_hint",
-                header: "Secret Hint",
-                cellClassName: "font-mono-meta text-xs",
-              },
-              {
-                key: "status",
-                header: "Status",
-                render: (c) => (
-                  <StatusPill
-                    status={c.status}
-                    tone={
-                      c.status === "active"
-                        ? "success"
-                        : c.status === "error"
-                          ? "danger"
-                          : "neutral"
-                    }
-                  />
-                ),
-              },
-              {
-                key: "actions",
-                header: "Actions",
-                align: "right",
-                render: (c) => (
-                  <div className="inline-flex items-center justify-end gap-1.5">
-                    <Button
-                      size="xs"
-                      variant="outline"
-                      onClick={() => handleTestCredential(c.id)}
-                    >
-                      <RefreshCw className="size-3" />
-                      Test
-                    </Button>
-                    <Button
-                      size="xs"
-                      variant="ghost"
-                      onClick={() => setSelectedCredentialId(c.id)}
-                    >
-                      Logs
-                    </Button>
-                    <Button
-                      size="icon-xs"
-                      variant="ghost"
-                      aria-label="Revoke credential"
-                      onClick={() => handleRevokeCredential(c.id)}
-                    >
-                      <Trash2 className="size-3.5 text-destructive" />
-                    </Button>
+      <div>
+        <h2 style={{ fontSize: 13.5, fontWeight: 600, margin: "0 0 10px" }}>
+          Credentials
+        </h2>
+        <DataTable
+          columns={[
+            {
+              key: "label",
+              header: "Credential",
+              render: (r) => (
+                <div>
+                  <div style={{ fontWeight: 500, color: "var(--cl-text)" }}>
+                    {r.label || r.display_name}
                   </div>
-                ),
-              },
-            ]}
-            rows={credentialsQuery.data || []}
-            emptyTitle="No encrypted credentials stored yet"
-          />
-
-          {selectedCredentialId ? (
-            <Card className="gap-3 py-5">
-              <CardHeader className="flex flex-row items-center justify-between px-5 pb-0">
-                <CardTitle className="text-sm font-medium">
-                  Credential logs
-                </CardTitle>
-                <Button
-                  size="xs"
-                  variant="ghost"
-                  onClick={() => setSelectedCredentialId(null)}
-                >
-                  Close
-                </Button>
-              </CardHeader>
-              <CardContent className="px-5">
-                <DataTable
-                  columns={[
-                    {
-                      key: "operation",
-                      header: "Operation",
-                      cellClassName: "font-mono-meta text-xs",
-                    },
-                    { key: "status", header: "Result" },
-                    {
-                      key: "latency_ms",
-                      header: "Latency (ms)",
-                      cellClassName: "font-mono-meta text-xs",
-                    },
-                    {
-                      key: "created_at",
-                      header: "Timestamp",
-                      cellClassName: "font-mono-meta text-xs",
-                    },
-                  ]}
-                  rows={credLogsQuery.data || []}
-                  emptyTitle="No test logs recorded yet"
-                />
-              </CardContent>
-            </Card>
-          ) : null}
-        </TabsContent>
-
-        <TabsContent value="webhooks" className="mt-4 space-y-5">
-          {newSigningSecret ? (
-            <Alert className="border-warning/40 bg-warning-subtle text-foreground">
-              <AlertTriangle className="size-4 text-warning" />
-              <AlertTitle className="text-xs font-semibold">
-                Copy Webhook Signing Secret Now (Shown Once)
-              </AlertTitle>
-              <AlertDescription className="mt-1 font-mono-meta text-xs break-all">
-                {newSigningSecret}
-              </AlertDescription>
-            </Alert>
-          ) : null}
-
-          <Card className="py-5">
-            <CardContent className="px-5">
-              <form
-                onSubmit={handleCreateWebhook}
-                className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4"
-              >
-                <FormField label="Target URL" htmlFor="wh-url" required>
-                  <Input
-                    id="wh-url"
-                    type="url"
-                    value={webhookUrl}
-                    onChange={(e) => setWebhookUrl(e.target.value)}
-                    placeholder="https://hooks.example.com/clausen-events"
-                    required
-                  />
-                </FormField>
-                <FormField label="Subscribed Events" htmlFor="wh-events">
-                  <Input
-                    id="wh-events"
-                    value={webhookEvents}
-                    onChange={(e) => setWebhookEvents(e.target.value)}
-                    placeholder="contract.created,signature.completed"
-                  />
-                </FormField>
-                <FormField label="Description" htmlFor="wh-desc">
-                  <Input
-                    id="wh-desc"
-                    value={webhookDesc}
-                    onChange={(e) => setWebhookDesc(e.target.value)}
-                    placeholder="ERP contract sync"
-                  />
-                </FormField>
-                <div className="flex items-end">
-                  <Button type="submit" className="w-full">
-                    Register Webhook
-                  </Button>
+                  {r.secret_hint ? (
+                    <div className="font-mono-meta" style={{ color: "var(--cl-text-muted)" }}>
+                      {r.secret_hint}
+                    </div>
+                  ) : null}
                 </div>
-              </form>
-            </CardContent>
-          </Card>
-
-          <DataTable
-            columns={[
-              {
-                key: "url",
-                header: "Endpoint URL",
-                cellClassName: "font-mono-meta text-xs",
-              },
-              {
-                key: "subscribed_events",
-                header: "Events",
-                render: (w) => (w.subscribed_events || []).join(", "),
-              },
-              {
-                key: "is_active",
-                header: "State",
-                render: (w) => (
-                  <StatusPill
-                    status={w.is_active ? "active" : "paused"}
-                    tone={w.is_active ? "success" : "neutral"}
-                  />
-                ),
-              },
-              {
-                key: "actions",
-                header: "Actions",
-                align: "right",
-                render: (w) => (
-                  <div className="inline-flex items-center justify-end gap-1.5">
-                    <Button
-                      size="xs"
-                      variant="outline"
-                      onClick={() => handleToggleWebhook(w)}
-                    >
-                      {w.is_active ? "Disable" : "Enable"}
-                    </Button>
-                    <Button
-                      size="xs"
-                      variant="ghost"
-                      onClick={() => setSelectedWebhookId(w.id)}
-                    >
-                      Deliveries
-                    </Button>
-                    <Button
-                      size="icon-xs"
-                      variant="ghost"
-                      aria-label="Delete webhook"
-                      onClick={() => handleDeleteWebhook(w.id)}
-                    >
-                      <Trash2 className="size-3.5 text-destructive" />
-                    </Button>
-                  </div>
-                ),
-              },
-            ]}
-            rows={webhooksQuery.data || []}
-            emptyTitle="No outbound webhook endpoints registered"
-          />
-
-          {selectedWebhookId ? (
-            <Card className="gap-3 py-5">
-              <CardHeader className="flex flex-row items-center justify-between px-5 pb-0">
-                <CardTitle className="text-sm font-medium">
-                  Webhook deliveries
-                </CardTitle>
-                <Button
-                  size="xs"
-                  variant="ghost"
-                  onClick={() => setSelectedWebhookId(null)}
-                >
-                  Close
-                </Button>
-              </CardHeader>
-              <CardContent className="px-5">
-                <DataTable
-                  columns={[
-                    {
-                      key: "event_type",
-                      header: "Event",
-                      cellClassName: "font-mono-meta text-xs",
-                    },
-                    { key: "status", header: "Status" },
-                    { key: "response_status", header: "HTTP" },
-                    { key: "attempt_number", header: "Attempt" },
-                  ]}
-                  rows={webhookDeliveriesQuery.data || []}
-                  emptyTitle="No deliveries sent yet"
+              ),
+            },
+            {
+              key: "provider_code",
+              header: "Provider",
+              cellClassName: "font-mono-meta",
+            },
+            {
+              key: "category",
+              header: "Category",
+              render: (r) => (
+                <StatusBadge tone="neutral">{r.category || "integration"}</StatusBadge>
+              ),
+            },
+            {
+              key: "status",
+              header: "Status",
+              render: (r) => (
+                <StatusPill
+                  status={r.status}
+                  tone={r.status === "active" ? "success" : "neutral"}
                 />
-              </CardContent>
-            </Card>
-          ) : null}
-        </TabsContent>
-      </Tabs>
+              ),
+            },
+          ]}
+          rows={credsQuery.data || []}
+          loading={credsQuery.isLoading}
+          emptyTitle="No external credentials configured"
+          emptyDescription="Connect DocuSign Developer Sandbox to send real test envelopes."
+        />
+      </div>
+
+      <div>
+        <h2 style={{ fontSize: 13.5, fontWeight: 600, margin: "0 0 10px" }}>
+          Signature Providers
+        </h2>
+        <DataTable
+          columns={[
+            { key: "display_name", header: "Provider" },
+            {
+              key: "provider_code",
+              header: "Code",
+              cellClassName: "font-mono-meta",
+            },
+            {
+              key: "environment",
+              header: "Environment",
+              render: (p) => <StatusBadge tone="neutral">{p.environment}</StatusBadge>,
+            },
+            {
+              key: "is_default",
+              header: "Default",
+              render: (p) =>
+                p.is_default ? <StatusBadge tone="success">Default</StatusBadge> : "—",
+            },
+          ]}
+          rows={providersQuery.data || []}
+          loading={providersQuery.isLoading}
+          emptyTitle="Built-in sandbox signer is active by default"
+        />
+      </div>
+
+      <Modal
+        open={modalOpen}
+        onCancel={() => setModalOpen(false)}
+        title="Connect DocuSign Developer Sandbox"
+        closeIcon={<X size={16} />}
+        onOk={handleConnectDocuSign}
+        okText="Save Encrypted Credentials"
+        confirmLoading={saving}
+      >
+        <Row gutter={[12, 14]} style={{ paddingTop: 4 }}>
+          <Col span={24}>
+            <FormField label="API Account ID" htmlFor="ds-account-id" required>
+              <Input
+                id="ds-account-id"
+                className="font-mono-meta"
+                value={accountId}
+                onChange={(e) => setAccountId(e.target.value)}
+                placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+              />
+            </FormField>
+          </Col>
+          <Col span={24}>
+            <FormField label="User ID (optional metadata)" htmlFor="ds-user-id">
+              <Input
+                id="ds-user-id"
+                className="font-mono-meta"
+                value={userId}
+                onChange={(e) => setUserId(e.target.value)}
+              />
+            </FormField>
+          </Col>
+          <Col span={24}>
+            <FormField
+              label="Account Base URI"
+              htmlFor="ds-base-url"
+              hint="Uses /restapi automatically if omitted."
+            >
+              <Input
+                id="ds-base-url"
+                className="font-mono-meta"
+                value={baseUrl}
+                onChange={(e) => setBaseUrl(e.target.value)}
+              />
+            </FormField>
+          </Col>
+          <Col span={24}>
+            <FormField
+              label="OAuth Access Token"
+              htmlFor="ds-access-token"
+              required
+              hint="Stored encrypted with AES-256-GCM. Sandbox test tokens from the OAuth Token Generator expire after 8 hours."
+            >
+              <Input.Password
+                id="ds-access-token"
+                value={accessToken}
+                onChange={(e) => setAccessToken(e.target.value)}
+                placeholder="Paste your sandbox OAuth access token"
+              />
+            </FormField>
+          </Col>
+          <Col span={24}>
+            <Checkbox
+              checked={makeDefault}
+              onChange={(e) => setMakeDefault(e.target.checked)}
+            >
+              Set as default signature provider for this workspace
+            </Checkbox>
+          </Col>
+        </Row>
+      </Modal>
     </div>
   );
 }

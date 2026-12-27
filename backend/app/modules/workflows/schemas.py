@@ -45,6 +45,14 @@ class DraftGraphRequest(BaseModel):
 
 class ManualApprovalCreateRequest(BaseModel):
     title: str = Field(default="Contract Approval", max_length=200)
+    review_type: str = Field(default="approval", pattern="^(review|approval)$")
+    instructions: str | None = Field(default=None, max_length=2000)
+    document_version_id: UUID | None = None
+    approval_stage: str = Field(
+        default="creation",
+        pattern="^(creation|editing|signing|clause_deviation)$",
+    )
+    lock_editing: bool = False
     approval_mode: str = Field(
         default="sequential", pattern="^(single|sequential|parallel_all|parallel_any)$"
     )

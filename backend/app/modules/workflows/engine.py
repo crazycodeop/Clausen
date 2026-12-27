@@ -196,6 +196,11 @@ async def create_approval_request_for_contract(
     title: str,
     approval_mode: str,
     approver_user_ids: list[UUID],
+    review_type: str = "approval",
+    instructions: str | None = None,
+    document_version_id: UUID | None = None,
+    approval_stage: str = "creation",
+    lock_editing: bool = False,
     sla_hours: int | None = None,
     escalate_to_user_id: UUID | None = None,
     workflow_instance_id: UUID | None = None,
@@ -208,6 +213,11 @@ async def create_approval_request_for_contract(
         workflow_instance_id=workflow_instance_id,
         workflow_step_execution_id=workflow_step_execution_id,
         title=title,
+        review_type=review_type,
+        instructions=instructions,
+        document_version_id=document_version_id,
+        approval_stage=approval_stage,
+        lock_editing=lock_editing,
         approval_mode=approval_mode,
         status="pending",
         due_at=due_at,
@@ -231,6 +241,10 @@ async def create_approval_request_for_contract(
     await db.flush()
 
     # Notify first approver (sequential) or all approvers (parallel)
+    kind_label = "Review" if review_type == "review" else "Approval"
+    email_body = f"{title} for contract '{contract.title}'."
+    if instructions:
+        email_body += f"\n\nRemarks: {instructions}"
     to_notify = approver_user_ids[:1] if approval_mode == "sequential" else approver_user_ids
     for uid in to_notify:
         await notify_user(
@@ -238,8 +252,8 @@ async def create_approval_request_for_contract(
             organization_id=organization_id,
             recipient_user_id=uid,
             event_type="approval_requested",
-            title=f"Approval requested: {contract.contract_number}",
-            body=f"{title} for contract '{contract.title}'.",
+            title=f"{kind_label} requested: {contract.contract_number}",
+            body=email_body,
             entity_type="contract",
             entity_id=contract.id,
             action_url=f"/contracts/{contract.id}",

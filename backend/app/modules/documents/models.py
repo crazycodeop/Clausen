@@ -100,8 +100,23 @@ class DocumentVersion(Base):
     extracted_text: Mapped[str | None] = mapped_column(Text, nullable=True)
     search_vector: Mapped[str | None] = mapped_column(TSVectorType, nullable=True)
     source_type: Mapped[str] = mapped_column(String(32), nullable=False, default="upload")
+    draft_stage: Mapped[str] = mapped_column(String(32), nullable=False, default="internal_draft")
+    ai_summary: Mapped[str | None] = mapped_column(Text, nullable=True)
+    ai_summary_status: Mapped[str] = mapped_column(String(24), nullable=False, default="none")
+    ai_summary_generated_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    ai_summary_model: Mapped[str | None] = mapped_column(String(120), nullable=True)
     version_description: Mapped[str | None] = mapped_column(Text, nullable=True)
     restored_from_version_id: Mapped[UUID | None] = mapped_column(nullable=True)
+    rendered_pdf_bucket: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    rendered_pdf_key: Mapped[str | None] = mapped_column(String(512), nullable=True)
+    rendered_pdf_status: Mapped[str] = mapped_column(String(24), nullable=False, default="none")
+    rendered_pdf_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+    rendered_pdf_page_count: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    rendered_pdf_generated_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
     uploaded_by_user_id: Mapped[UUID] = mapped_column(
         ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
     )
@@ -215,6 +230,50 @@ class CounterpartyDocument(Base):
     counterparty_id: Mapped[UUID] = mapped_column(nullable=False)
     document_id: Mapped[UUID] = mapped_column(nullable=False)
     document_category: Mapped[str] = mapped_column(String(64), nullable=False, default="kyc")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=lambda: datetime.now(UTC)
+    )
+
+
+class ContractAppendix(Base):
+    """Ordered PDF appendices merged into a contract's final agreement PDF."""
+
+    __tablename__ = "contract_appendices"
+    __table_args__ = (
+        UniqueConstraint(
+            "organization_id", "contract_id", "document_id", name="uq_contract_appendix_doc"
+        ),
+        ForeignKeyConstraint(
+            ["organization_id", "contract_id"],
+            ["contracts.organization_id", "contracts.id"],
+            name="fk_ca_contract_org",
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["organization_id", "document_id"],
+            ["documents.organization_id", "documents.id"],
+            name="fk_ca_document_org",
+            ondelete="CASCADE",
+        ),
+        Index(
+            "idx_contract_appendices_org_contract",
+            "organization_id",
+            "contract_id",
+            "sort_order",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid7)
+    organization_id: Mapped[UUID] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False
+    )
+    contract_id: Mapped[UUID] = mapped_column(nullable=False)
+    document_id: Mapped[UUID] = mapped_column(nullable=False)
+    sort_order: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    include_in_merge: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    created_by_user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=lambda: datetime.now(UTC)
     )

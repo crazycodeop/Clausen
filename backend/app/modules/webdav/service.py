@@ -183,9 +183,7 @@ async def create_webdav_session(
             expires_at=expires_at,
         )
     )
-    active_lock = await get_active_lock(
-        db, organization_id=ctx.organization_id, document_id=doc.id
-    )
+    active_lock = await get_active_lock(db, organization_id=ctx.organization_id, document_id=doc.id)
     await record_audit_log(
         db,
         action="document.webdav.session_created",
@@ -222,9 +220,7 @@ async def create_webdav_session(
     }
 
 
-async def force_release_lock(
-    db: AsyncSession, *, ctx: TenantContext, document_id: UUID
-) -> dict:
+async def force_release_lock(db: AsyncSession, *, ctx: TenantContext, document_id: UUID) -> dict:
     """Release an active WebDAV lock (lock owner or document admin)."""
     doc = (
         await db.execute(
@@ -329,9 +325,7 @@ async def acquire_or_refresh_lock(
 
     now = _now()
     timeout_sec = _parse_timeout_header(timeout_header)
-    existing = await get_active_lock(
-        db, organization_id=doc.organization_id, document_id=doc.id
-    )
+    existing = await get_active_lock(db, organization_id=doc.organization_id, document_id=doc.id)
     supplied_token = _extract_lock_token(if_header)
 
     if existing:
@@ -385,9 +379,7 @@ async def release_lock_by_token(
 ) -> bool:
     """Release lock matching Lock-Token header."""
     supplied = _extract_lock_token(lock_token_header)
-    existing = await get_active_lock(
-        db, organization_id=doc.organization_id, document_id=doc.id
-    )
+    existing = await get_active_lock(db, organization_id=doc.organization_id, document_id=doc.id)
     if not existing:
         return True
     if supplied and existing.lock_token != supplied:
@@ -450,9 +442,7 @@ async def save_webdav_put(
         )
 
     # Check lock ownership before accepting write
-    active_lock = await get_active_lock(
-        db, organization_id=doc.organization_id, document_id=doc.id
-    )
+    active_lock = await get_active_lock(db, organization_id=doc.organization_id, document_id=doc.id)
     supplied_token = _extract_lock_token(if_header)
     if (
         active_lock
@@ -537,6 +527,15 @@ async def save_webdav_put(
     db.add(new_ver)
     await db.flush()
 
+    try:
+        from app.modules.ai.version_summary import generate_version_summary
+
+        await generate_version_summary(
+            db, organization_id=doc.organization_id, version=new_ver, force=True
+        )
+    except Exception:
+        new_ver.ai_summary_status = "failed"
+
     locked_doc.current_version_id = new_ver.id
     locked_doc.current_version_number = next_num
     locked_doc.updated_at = _now()
@@ -556,9 +555,144 @@ async def save_webdav_put(
             "file_size_bytes": len(data),
             "sha256_checksum": checksum,
         },
+        metadata={
+            "actor_name": user.full_name,
+            "actor_email": user.email,
+            "contract_id": str(doc.contract_id) if doc.contract_id else None,
+        },
     )
+
+    # Auto-create a new immutable TemplateVersion when a template_source DOCX is saved via WebDAV
+    if locked_doc.document_type == "template_source":
+        import html as _html
+
+        from app.modules.templates.models import Template, TemplateVersion
+        from app.modules.templates.renderer import extract_placeholders_from_docx
+        from app.modules.templates.service import _build_default_schema
+
+        sibling_ver_ids = list(
+            (
+                await db.execute(
+                    select(DocumentVersion.id).where(
+                        DocumentVersion.organization_id == doc.organization_id,
+                        DocumentVersion.document_id == doc.id,
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        tver_prev = (
+            await db.execute(
+                select(TemplateVersion)
+                .where(
+                    TemplateVersion.organization_id == doc.organization_id,
+                    TemplateVersion.docx_document_version_id.in_(sibling_ver_ids),
+                )
+                .order_by(TemplateVersion.version_number.desc())
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+        if tver_prev:
+            tmpl = await db.get(Template, tver_prev.template_id)
+            if tmpl and tmpl.organization_id == doc.organization_id:
+                keys, plain_txt = await asyncio.to_thread(extract_placeholders_from_docx, data)
+                existing_by_key = {
+                    str(s.get("key")): s
+                    for s in (tver_prev.variables_schema or [])
+                    if isinstance(s, dict) and s.get("key")
+                }
+                merged_schema = []
+                for k in keys:
+                    if k in existing_by_key:
+                        merged_schema.append(existing_by_key[k])
+                    else:
+                        merged_schema.extend(_build_default_schema([k]))
+                max_tver = (
+                    await db.execute(
+                        select(func.coalesce(func.max(TemplateVersion.version_number), 0)).where(
+                            TemplateVersion.organization_id == doc.organization_id,
+                            TemplateVersion.template_id == tmpl.id,
+                        )
+                    )
+                ).scalar_one()
+                html_paras = "".join(
+                    f"<p>{_html.escape(line)}</p>"
+                    for line in plain_txt.splitlines()
+                    if line.strip()
+                )
+                new_tver = TemplateVersion(
+                    organization_id=doc.organization_id,
+                    template_id=tmpl.id,
+                    version_number=int(max_tver) + 1,
+                    content_json={},
+                    content_html=html_paras,
+                    docx_document_version_id=new_ver.id,
+                    original_filename=token_row.filename,
+                    mime_type=mime,
+                    change_note=(
+                        f"Updated via desktop application (Word / LibreOffice) "
+                        f"by {user.full_name or user.email}"
+                    ),
+                    variables_schema=merged_schema,
+                    created_by_user_id=user.id,
+                )
+                db.add(new_tver)
+                await db.flush()
+                tmpl.template_format = "docx"
+                tmpl.current_version_id = new_tver.id
+                await record_audit_log(
+                    db,
+                    action="template.webdav.saved",
+                    resource_type="template",
+                    resource_id=tmpl.id,
+                    organization_id=doc.organization_id,
+                    actor_user_id=user.id,
+                    after_state={
+                        "version_number": new_tver.version_number,
+                        "filename": token_row.filename,
+                        "placeholders": keys,
+                    },
+                    metadata={"actor_name": user.full_name, "actor_email": user.email},
+                )
+
+    # Non-destructively regenerate combined PDF when authoritative_merged_pdf is enabled
+    if locked_doc.contract_id and locked_doc.document_type != "template_source":
+        try:
+            from app.modules.contracts.models import Contract
+            from app.modules.contracts.router import rebuild_contract_final_pdf
+
+            parent_contract = await db.get(Contract, locked_doc.contract_id)
+            if (
+                parent_contract
+                and parent_contract.organization_id == doc.organization_id
+                and parent_contract.authoritative_merged_pdf
+                and (
+                    parent_contract.primary_document_id == locked_doc.id
+                    or locked_doc.document_type == "contract_draft"
+                )
+            ):
+                await rebuild_contract_final_pdf(
+                    db,
+                    organization_id=doc.organization_id,
+                    contract=parent_contract,
+                    actor_user_id=user.id,
+                    trigger="webdav_save",
+                )
+        except Exception:
+            # Never fail a valid DOCX WebDAV save because PDF regeneration errored
+            pass
+
     await db.commit()
     await db.refresh(new_ver)
+    try:
+        from app.modules.documents.pdf_render import enqueue_version_pdf_render
+        from app.modules.documents.stamp_builder import is_office_convertible
+
+        if is_office_convertible(new_ver.mime_type, new_ver.original_filename):
+            enqueue_version_pdf_render(new_ver.id)
+    except Exception:
+        pass
     return new_ver, True
 
 

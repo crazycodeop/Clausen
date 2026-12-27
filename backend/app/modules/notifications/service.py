@@ -4,11 +4,13 @@ from uuid import UUID
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import settings
 from app.core.deps import TenantContext
 from app.core.exceptions import NotFoundError
 from app.modules.auth.models import User
 from app.modules.notifications.email import enqueue_and_send_email
 from app.modules.notifications.models import Notification, NotificationPreference
+from app.modules.notifications.templates import render_email_html
 from app.modules.outbox.models import EmailLog
 
 
@@ -57,13 +59,59 @@ async def notify_user(
     if send_email and email_enabled:
         user = await db.get(User, recipient_user_id)
         if user and user.is_active:
+            full_url: str | None = None
+            if action_url:
+                if action_url.startswith(("http://", "https://")):
+                    full_url = action_url
+                else:
+                    base = settings.frontend_url.rstrip("/")
+                    path = action_url if action_url.startswith("/") else f"/{action_url}"
+                    full_url = f"{base}{path}"
+            elif entity_type == "contract" and entity_id:
+                full_url = f"{settings.frontend_url.rstrip('/')}/contracts/{entity_id}"
+
+            cta_label = (
+                "Open Contract in Clausen"
+                if full_url and "/contracts/" in full_url
+                else "Open in Clausen"
+            )
+            eyebrow_map = {
+                "approval_requested": "Review & Approval",
+                "approval_reminder": "Action Reminder",
+                "approval_approved": "Approved",
+                "approval_rejected": "Action Required",
+                "approval_revision_requested": "Changes Requested",
+                "signature_requested": "E-Signature",
+            }
+            badge_tone = (
+                "danger"
+                if "reject" in event_type or "declin" in event_type
+                else "warning"
+                if "reminder" in event_type or "revision" in event_type
+                else "success"
+                if "approv" in event_type and "request" not in event_type
+                else "info"
+            )
             await enqueue_and_send_email(
                 db,
                 recipient_email=user.email,
                 subject=title,
                 template_key=event_type,
-                html_body=f"<p><strong>{title}</strong></p><p>{body}</p>",
-                text_body=f"{title}\n\n{body}\n",
+                html_body=render_email_html(
+                    title=title,
+                    eyebrow=eyebrow_map.get(event_type, "Notification"),
+                    badge_label=event_type.replace("_", " ").title(),
+                    badge_tone=badge_tone,
+                    greeting=f"Hello {user.full_name or user.email},",
+                    intro=body,
+                    cta_label=cta_label if full_url else None,
+                    cta_url=full_url,
+                ),
+                text_body=(
+                    f"Hello {user.full_name or user.email},\n\n"
+                    f"{title}\n\n{body}\n"
+                    + (f"\nOpen in Clausen: {full_url}\n" if full_url else "")
+                ),
                 organization_id=organization_id,
                 aggregate_type=entity_type or "notification",
                 aggregate_id=entity_id,
