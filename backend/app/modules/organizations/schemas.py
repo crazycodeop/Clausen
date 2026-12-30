@@ -90,6 +90,7 @@ class MemberItem(BaseModel):
 class MemberUpdateRequest(BaseModel):
     status: str | None = Field(default=None, pattern="^(active|suspended|removed)$")
     job_title: str | None = Field(default=None, max_length=150)
+    role_id: UUID | None = None
     department_ids: list[UUID] | None = None
 
 

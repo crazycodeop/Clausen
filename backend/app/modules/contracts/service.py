@@ -1379,6 +1379,33 @@ async def add_relationship(
     if parent.id == child.id:
         raise AppError("Contract cannot relate to itself.")
 
+    # Prevent circular parent-child references (BFS from child following parent->child edges)
+    all_rels = (
+        await db.execute(
+            select(
+                ContractRelationship.parent_contract_id,
+                ContractRelationship.child_contract_id,
+            ).where(ContractRelationship.organization_id == ctx.organization_id)
+        )
+    ).all()
+    adj: dict[UUID, list[UUID]] = {}
+    for p_id, c_id in all_rels:
+        adj.setdefault(p_id, []).append(c_id)
+    queue = [child.id]
+    visited: set[UUID] = set()
+    while queue:
+        curr = queue.pop(0)
+        if curr == parent.id:
+            raise AppError(
+                "This relationship would create a circular reference between contracts.",
+                code="CIRCULAR_RELATIONSHIP",
+                status_code=422,
+            )
+        if curr in visited:
+            continue
+        visited.add(curr)
+        queue.extend(adj.get(curr, []))
+
     rel = ContractRelationship(
         organization_id=ctx.organization_id,
         parent_contract_id=parent.id,

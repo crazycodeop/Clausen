@@ -44,6 +44,7 @@ export default function SettingsPage() {
   const [inviteEmail, setInviteEmail] = useState("");
   const [editingMember, setEditingMember] = useState(null);
   const [jobTitle, setJobTitle] = useState("");
+  const [editRoleId, setEditRoleId] = useState("");
 
   // Optional TOTP MFA state
   const [mfaModal, setMfaModal] = useState(null); // "enroll" | "disable" | "regen" | "codes"
@@ -616,6 +617,10 @@ export default function SettingsPage() {
                             onClick={() => {
                               setEditingMember(r);
                               setJobTitle(r.job_title || "");
+                              const matchRole = (rolesQuery.data || []).find(
+                                (rl) => rl.slug === r.role_slugs?.[0]
+                              );
+                              setEditRoleId(matchRole?.id || "");
                             }}
                           >
                             Edit
@@ -1090,31 +1095,65 @@ export default function SettingsPage() {
       <Modal
         open={Boolean(editingMember)}
         onCancel={() => setEditingMember(null)}
-        title="Edit Designation"
+        title={editingMember ? `Edit Member — ${editingMember.full_name}` : "Edit Member"}
         closeIcon={<X size={16} />}
         onOk={async () => {
           try {
+            const body = { job_title: jobTitle.trim() || null };
+            if (!editingMember.is_owner && editRoleId) {
+              body.role_id = editRoleId;
+            }
             await apiRequest(`/organizations/current/members/${editingMember.id}`, {
               method: "PATCH",
-              body: JSON.stringify({ job_title: jobTitle.trim() || null }),
+              body: JSON.stringify(body),
             });
             queryClient.invalidateQueries({ queryKey: ["org-members"] });
             setEditingMember(null);
-            notify({ title: "Member updated", tone: "success" });
+            notify({
+              title: "Member updated",
+              description: "Permissions & dashboard access update automatically.",
+              tone: "success",
+            });
           } catch (err) {
             notify({ title: "Failed", description: err.message, tone: "danger" });
           }
         }}
-        okText="Save"
+        okText="Save Changes"
       >
-        <FormField label="Designation" htmlFor="mem-title">
-          <Input
-            id="mem-title"
-            value={jobTitle}
-            onChange={(e) => setJobTitle(e.target.value)}
-            placeholder="CEO, CFO, Legal Counsel, Manager..."
-          />
-        </FormField>
+        <div style={{ display: "flex", flexDirection: "column", gap: 14, paddingTop: 4 }}>
+          <FormField
+            label="Role"
+            htmlFor="mem-role"
+            hint={
+              editingMember?.is_owner
+                ? "Organization owner role is locked."
+                : "Permissions, navigation, and dashboard panel update automatically based on the selected role."
+            }
+          >
+            <Select
+              id="mem-role"
+              disabled={Boolean(editingMember?.is_owner)}
+              style={{ width: "100%" }}
+              placeholder="Select role..."
+              value={editRoleId || undefined}
+              onChange={(val) => setEditRoleId(val || "")}
+              options={(rolesQuery.data || [])
+                .filter((rl) => rl.slug !== "owner" || editingMember?.is_owner)
+                .map((rl) => ({
+                  value: rl.id,
+                  label: `${rl.name} (${(rl.permission_codes || []).length} permissions)`,
+                }))}
+            />
+          </FormField>
+          <FormField label="Designation" htmlFor="mem-title">
+            <Input
+              id="mem-title"
+              value={jobTitle}
+              onChange={(e) => setJobTitle(e.target.value)}
+              placeholder="CEO, CFO, Legal Counsel, Manager..."
+            />
+          </FormField>
+        </div>
       </Modal>
     </div>
   );

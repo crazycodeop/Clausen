@@ -11,6 +11,7 @@ from app.core.database import get_db
 from app.core.deps import TenantContext
 from app.core.exceptions import AppError, AuthorizationError, NotFoundError
 from app.core.security import generate_random_token, sha256_hex
+from app.modules.auth.models import User
 from app.modules.collaboration.models import (
     ActionItem,
     ContractComment,
@@ -29,10 +30,19 @@ class ContractCommentCreate(BaseModel):
     parent_comment_id: UUID | None = None
     mentions: list[UUID] = Field(default_factory=list)
     is_internal: bool = True
+    visibility: str | None = Field(default=None, pattern="^(internal|external|document_comment)$")
+    document_id: UUID | None = None
+    document_version_id: UUID | None = None
+    page_number: int | None = Field(default=None, ge=1)
+    anchor_text: str | None = Field(default=None, max_length=2000)
 
 
 class ContractCommentUpdate(BaseModel):
     body: str = Field(min_length=1, max_length=5000)
+
+
+class ContractCommentReact(BaseModel):
+    emoji: str = Field(min_length=1, max_length=16)
 
 
 class ActionItemCreate(BaseModel):
@@ -80,33 +90,65 @@ async def _ensure_contract(db: AsyncSession, ctx: TenantContext, contract_id: UU
 @router.get("/contracts/{contract_id}/comments")
 async def list_contract_comments(
     contract_id: UUID,
+    visibility: str | None = None,
+    version_id: UUID | None = None,
+    q: str | None = None,
     ctx: TenantContext = Depends(require_permission("contracts:contract:read")),
     db: AsyncSession = Depends(get_db),
 ) -> list[dict]:
-    await _ensure_contract(db, ctx, contract_id)
-    rows = (
-        (
-            await db.execute(
-                select(ContractComment)
-                .where(
-                    ContractComment.organization_id == ctx.organization_id,
-                    ContractComment.contract_id == contract_id,
-                )
-                .order_by(ContractComment.created_at.asc())
-            )
-        )
-        .scalars()
-        .all()
+    from app.modules.contracts.service import _get_assigned_contract_ids, _is_drafter_user
+
+    contract = await _ensure_contract(db, ctx, contract_id)
+    if not await _is_drafter_user(db, ctx):
+        assigned = await _get_assigned_contract_ids(db, ctx)
+        if contract.id not in assigned:
+            raise AuthorizationError("You do not have access to this contract's discussions.")
+
+    stmt = select(ContractComment).where(
+        ContractComment.organization_id == ctx.organization_id,
+        ContractComment.contract_id == contract_id,
+        ContractComment.deleted_at.is_(None),
     )
+    if visibility in ("internal", "external", "document_comment"):
+        stmt = stmt.where(ContractComment.visibility == visibility)
+    if version_id:
+        stmt = stmt.where(ContractComment.document_version_id == version_id)
+    if q and q.strip():
+        stmt = stmt.where(ContractComment.body.ilike(f"%{q.strip()}%"))
+
+    rows = (await db.execute(stmt.order_by(ContractComment.created_at.asc()))).scalars().all()
+    author_ids = {c.author_user_id for c in rows if c.author_user_id}
+    authors_by_id: dict[UUID, str] = {}
+    if author_ids:
+        urows = (
+            await db.execute(select(User.id, User.full_name).where(User.id.in_(author_ids)))
+        ).all()
+        authors_by_id = {uid: name for uid, name in urows}
+
     return [
         {
             "id": str(c.id),
             "parent_comment_id": str(c.parent_comment_id) if c.parent_comment_id else None,
             "author_user_id": str(c.author_user_id) if c.author_user_id else None,
+            "author_name": (
+                authors_by_id.get(c.author_user_id, "Team Member")
+                if c.author_user_id
+                else (c.external_participant_email or "External Party")
+            ),
             "external_participant_email": c.external_participant_email,
             "body": c.body,
-            "mentions": c.mentions,
+            "mentions": c.mentions or [],
             "is_internal": c.is_internal,
+            "visibility": c.visibility,
+            "document_id": str(c.document_id) if c.document_id else None,
+            "document_version_id": (
+                str(c.document_version_id) if c.document_version_id else None
+            ),
+            "page_number": c.page_number,
+            "anchor_text": c.anchor_text,
+            "reactions": c.reactions or {},
+            "attachments": c.attachments or [],
+            "edited_at": c.edited_at.isoformat() if c.edited_at else None,
             "status": c.status,
             "created_at": c.created_at.isoformat(),
         }
@@ -122,6 +164,7 @@ async def create_contract_comment(
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     contract = await _ensure_contract(db, ctx, contract_id)
+    vis = payload.visibility or ("internal" if payload.is_internal else "external")
     c = ContractComment(
         organization_id=ctx.organization_id,
         contract_id=contract_id,
@@ -129,12 +172,21 @@ async def create_contract_comment(
         author_user_id=ctx.user_id,
         body=payload.body.strip(),
         mentions=[str(m) for m in payload.mentions],
-        is_internal=payload.is_internal,
+        is_internal=(vis != "external"),
+        visibility=vis,
+        document_id=payload.document_id,
+        document_version_id=payload.document_version_id,
+        page_number=payload.page_number,
+        anchor_text=payload.anchor_text.strip() if payload.anchor_text else None,
     )
     db.add(c)
     await db.flush()
 
+    notified_ids: set[UUID] = set()
     for uid in payload.mentions:
+        if uid == ctx.user_id:
+            continue
+        notified_ids.add(uid)
         await notify_user(
             db,
             organization_id=ctx.organization_id,
@@ -147,9 +199,70 @@ async def create_contract_comment(
             action_url=f"/contracts/{contract.id}",
         )
 
+    if payload.parent_comment_id:
+        parent = await db.get(ContractComment, payload.parent_comment_id)
+        if (
+            parent
+            and parent.organization_id == ctx.organization_id
+            and parent.author_user_id
+            and parent.author_user_id != ctx.user_id
+            and parent.author_user_id not in notified_ids
+        ):
+            notified_ids.add(parent.author_user_id)
+            await notify_user(
+                db,
+                organization_id=ctx.organization_id,
+                recipient_user_id=parent.author_user_id,
+                event_type="comment_reply",
+                title=f"Reply on {contract.contract_number}",
+                body=f"{ctx.user.full_name}: {payload.body[:140]}",
+                entity_type="contract",
+                entity_id=contract.id,
+                action_url=f"/contracts/{contract.id}",
+            )
+
+    # Also notify contract owner and assigned reviewers/approvers (in-app bell)
+    from app.modules.workflows.models import ApprovalDecision, ApprovalRequest
+
+    participant_ids: set[UUID] = set()
+    if contract.owner_user_id:
+        participant_ids.add(contract.owner_user_id)
+    assigned_rows = (
+        (
+            await db.execute(
+                select(ApprovalDecision.approver_user_id)
+                .join(ApprovalRequest, ApprovalRequest.id == ApprovalDecision.approval_request_id)
+                .where(
+                    ApprovalRequest.organization_id == ctx.organization_id,
+                    ApprovalRequest.contract_id == contract.id,
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    participant_ids.update(uid for uid in assigned_rows if uid)
+
+    for pid in participant_ids:
+        if pid == ctx.user_id or pid in notified_ids:
+            continue
+        notified_ids.add(pid)
+        await notify_user(
+            db,
+            organization_id=ctx.organization_id,
+            recipient_user_id=pid,
+            event_type="discussion_message",
+            title=f"New message on {contract.contract_number}",
+            body=f"{ctx.user.full_name}: {payload.body[:140]}",
+            entity_type="contract",
+            entity_id=contract.id,
+            action_url=f"/contracts/{contract.id}",
+        )
+
     await db.commit()
     return {
         "id": str(c.id),
+        "visibility": c.visibility,
         "body": c.body,
         "status": c.status,
         "created_at": c.created_at.isoformat(),
@@ -170,14 +283,79 @@ async def update_contract_comment(
                 ContractComment.id == comment_id,
                 ContractComment.contract_id == contract_id,
                 ContractComment.organization_id == ctx.organization_id,
+                ContractComment.deleted_at.is_(None),
             )
         )
     ).scalar_one_or_none()
     if not c:
         raise NotFoundError("Comment not found.")
+    if c.author_user_id != ctx.user_id and not ctx.is_owner:
+        raise AuthorizationError("Only the author or admin can edit this message.")
     c.body = payload.body.strip()
+    c.edited_at = datetime.now(UTC)
     await db.commit()
     return {"id": str(c.id), "body": c.body, "status": c.status}
+
+
+@router.post("/contracts/{contract_id}/comments/{comment_id}/react")
+async def react_contract_comment(
+    contract_id: UUID,
+    comment_id: UUID,
+    payload: ContractCommentReact,
+    ctx: TenantContext = Depends(require_permission("contracts:contract:read")),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    c = (
+        await db.execute(
+            select(ContractComment).where(
+                ContractComment.id == comment_id,
+                ContractComment.contract_id == contract_id,
+                ContractComment.organization_id == ctx.organization_id,
+                ContractComment.deleted_at.is_(None),
+            )
+        )
+    ).scalar_one_or_none()
+    if not c:
+        raise NotFoundError("Comment not found.")
+    reactions = dict(c.reactions or {})
+    uid_str = str(ctx.user_id)
+    users = list(reactions.get(payload.emoji) or [])
+    if uid_str in users:
+        users.remove(uid_str)
+    else:
+        users.append(uid_str)
+    if users:
+        reactions[payload.emoji] = users
+    else:
+        reactions.pop(payload.emoji, None)
+    c.reactions = reactions
+    await db.commit()
+    return {"id": str(c.id), "reactions": c.reactions}
+
+
+@router.delete("/contracts/{contract_id}/comments/{comment_id}", status_code=204)
+async def delete_contract_comment(
+    contract_id: UUID,
+    comment_id: UUID,
+    ctx: TenantContext = Depends(require_permission("collaboration:comment:write")),
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    c = (
+        await db.execute(
+            select(ContractComment).where(
+                ContractComment.id == comment_id,
+                ContractComment.contract_id == contract_id,
+                ContractComment.organization_id == ctx.organization_id,
+                ContractComment.deleted_at.is_(None),
+            )
+        )
+    ).scalar_one_or_none()
+    if not c:
+        raise NotFoundError("Comment not found.")
+    if c.author_user_id != ctx.user_id and not ctx.is_owner:
+        raise AuthorizationError("Only the author or admin can delete this message.")
+    c.deleted_at = datetime.now(UTC)
+    await db.commit()
 
 
 @router.post("/contracts/{contract_id}/comments/{comment_id}/resolve")
@@ -437,7 +615,9 @@ async def get_external_review(token: str, db: AsyncSession = Depends(get_db)) ->
                 .where(
                     ContractComment.organization_id == link.organization_id,
                     ContractComment.contract_id == link.contract_id,
+                    ContractComment.visibility == "external",
                     ContractComment.is_internal.is_(False),
+                    ContractComment.deleted_at.is_(None),
                 )
                 .order_by(ContractComment.created_at.asc())
             )
@@ -479,6 +659,7 @@ async def post_external_review_comment(
         external_participant_email=link.recipient_email,
         body=payload.body.strip(),
         is_internal=False,
+        visibility="external",
     )
     db.add(c)
     await db.commit()

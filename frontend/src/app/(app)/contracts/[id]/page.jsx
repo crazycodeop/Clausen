@@ -34,6 +34,14 @@ import {
   Upload as UploadIcon,
   X,
 } from "lucide-react";
+import { ContractAiAssistant } from "@/components/contracts/ContractAiAssistant";
+import { ContractDiscussion } from "@/components/contracts/ContractDiscussion";
+import { ContractObligations } from "@/components/contracts/ContractObligations";
+import {
+  ContractRedlineReview,
+  ContractRelationships,
+} from "@/components/contracts/ContractRedlineAndLinks";
+import { ContractRiskAndClauses } from "@/components/contracts/ContractRiskAndClauses";
 import { DocumentVersionHistory } from "@/components/contracts/DocumentVersionHistory";
 import { EditContractModal } from "@/components/contracts/EditContractModal";
 import { DocumentFileViewer } from "@/components/documents/DocumentFileViewer";
@@ -131,7 +139,8 @@ export default function ContractDetailPage({ params }) {
     (d) =>
       d.document_type !== "supporting_document" &&
       d.document_type !== "stamp_paper" &&
-      d.document_type !== "executed_contract"
+      d.document_type !== "executed_contract" &&
+      d.document_type !== "signed_copy"
   );
   const stampDocs = allDocs.filter((d) => d.document_type === "stamp_paper");
   const supportingDocs = allDocs.filter((d) => d.document_type === "supporting_document");
@@ -726,15 +735,23 @@ export default function ContractDetailPage({ params }) {
               },
             ]}
           />
-          <Segmented
-            value={viewMode}
-            onChange={setViewMode}
-            options={[
-              { label: "Workspace", value: "workspace" },
-              { label: "Parties", value: "parties" },
-              { label: "Logs", value: "logs" },
-            ]}
-          />
+          <div style={{ overflowX: "auto", maxWidth: "100%" }}>
+            <Segmented
+              value={viewMode}
+              onChange={setViewMode}
+              options={[
+                { label: "Document", value: "workspace" },
+                { label: "AI Assistant", value: "ai" },
+                { label: "Discussion", value: "discussion" },
+                { label: "Obligations", value: "obligations" },
+                { label: "Risk & Clauses", value: "risk" },
+                { label: "Redline", value: "redline" },
+                { label: "Related", value: "related" },
+                { label: "Parties", value: "parties" },
+                { label: "Activity", value: "logs" },
+              ]}
+            />
+          </div>
         </div>
 
         <div
@@ -1148,6 +1165,32 @@ export default function ContractDetailPage({ params }) {
                 </>
               );
             })()
+          ) : viewMode === "ai" ? (
+            <ContractAiAssistant
+              contractId={id}
+              contractTitle={contract.title}
+              documents={allDocs}
+              onOpenCitation={(cit) => {
+                const targetDoc = allDocs.find((d) => d.id === cit.document_id);
+                if (targetDoc) {
+                  setViewMode("workspace");
+                  openPreview(
+                    targetDoc,
+                    cit.version_id ? { id: cit.version_id, version_number: cit.version_number } : null
+                  );
+                }
+              }}
+            />
+          ) : viewMode === "discussion" ? (
+            <ContractDiscussion contractId={id} documents={allDocs} />
+          ) : viewMode === "obligations" ? (
+            <ContractObligations contractId={id} canWrite={isDrafter} />
+          ) : viewMode === "risk" ? (
+            <ContractRiskAndClauses contractId={id} />
+          ) : viewMode === "redline" ? (
+            <ContractRedlineReview contractId={id} />
+          ) : viewMode === "related" ? (
+            <ContractRelationships contractId={id} canWrite={isDrafter} />
           ) : viewMode === "logs" ? (
             <Card
               title="Review, Approval and Activity Logs"

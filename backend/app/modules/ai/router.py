@@ -49,6 +49,8 @@ class AIConversationCreate(BaseModel):
 
 class AIMessageCreate(BaseModel):
     content: str = Field(min_length=1, max_length=4000)
+    version_id: UUID | None = None
+    include_supporting_docs: bool = True
 
 
 class PlaybookRuleInput(BaseModel):
@@ -176,25 +178,30 @@ async def draft_clause_or_contract(
 
 @router.get("/conversations")
 async def list_conversations(
+    contract_id: UUID | None = None,
     ctx: TenantContext = Depends(require_permission("ai:assistant:use")),
     db: AsyncSession = Depends(get_db),
 ) -> list[dict]:
-    rows = (
-        (
-            await db.execute(
-                select(AIConversation)
-                .where(AIConversation.organization_id == ctx.organization_id)
-                .order_by(AIConversation.updated_at.desc())
-            )
-        )
-        .scalars()
-        .all()
-    )
+    from app.modules.auth.models import User
+
+    if contract_id:
+        await ai_service._ensure_contract_ai_access(db, ctx=ctx, contract_id=contract_id)
+    stmt = select(AIConversation).where(AIConversation.organization_id == ctx.organization_id)
+    if contract_id:
+        stmt = stmt.where(AIConversation.contract_id == contract_id)
+    rows = (await db.execute(stmt.order_by(AIConversation.updated_at.desc()))).scalars().all()
+    uids = {c.user_id for c in rows if c.user_id}
+    names: dict[UUID, str] = {}
+    if uids:
+        urows = (await db.execute(select(User.id, User.full_name).where(User.id.in_(uids)))).all()
+        names = {uid: name for uid, name in urows}
     return [
         {
             "id": str(c.id),
             "scope_type": c.scope_type,
             "contract_id": str(c.contract_id) if c.contract_id else None,
+            "user_id": str(c.user_id) if c.user_id else None,
+            "created_by_name": names.get(c.user_id, "Team Member"),
             "title": c.title,
             "created_at": c.created_at.isoformat(),
         }
@@ -208,6 +215,8 @@ async def create_conversation(
     ctx: TenantContext = Depends(require_permission("ai:assistant:use")),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
+    if payload.contract_id:
+        await ai_service._ensure_contract_ai_access(db, ctx=ctx, contract_id=payload.contract_id)
     conv = AIConversation(
         organization_id=ctx.organization_id,
         user_id=ctx.user_id,
@@ -217,7 +226,13 @@ async def create_conversation(
     )
     db.add(conv)
     await db.commit()
-    return {"id": str(conv.id), "title": conv.title, "scope_type": conv.scope_type}
+    return {
+        "id": str(conv.id),
+        "title": conv.title,
+        "scope_type": conv.scope_type,
+        "user_id": str(ctx.user_id),
+        "created_by_name": ctx.user.full_name,
+    }
 
 
 @router.get("/conversations/{conversation_id}/messages")
@@ -226,6 +241,8 @@ async def list_messages(
     ctx: TenantContext = Depends(require_permission("ai:assistant:use")),
     db: AsyncSession = Depends(get_db),
 ) -> list[dict]:
+    from app.modules.auth.models import User
+
     conv = (
         await db.execute(
             select(AIConversation).where(
@@ -236,6 +253,10 @@ async def list_messages(
     ).scalar_one_or_none()
     if not conv:
         raise NotFoundError("Conversation not found.")
+    if conv.contract_id:
+        await ai_service._ensure_contract_ai_access(db, ctx=ctx, contract_id=conv.contract_id)
+    owner = await db.get(User, conv.user_id) if conv.user_id else None
+    owner_name = owner.full_name if owner else "Team Member"
     rows = (
         (
             await db.execute(
@@ -254,8 +275,11 @@ async def list_messages(
         {
             "id": str(m.id),
             "role": m.role,
+            "author_name": owner_name if m.role == "user" else "Clausen AI",
+            "author_user_id": str(conv.user_id) if m.role == "user" and conv.user_id else None,
             "content": m.content,
             "citations": m.citations,
+            "model_used": m.model_used,
             "created_at": m.created_at.isoformat(),
         }
         for m in rows
@@ -270,7 +294,12 @@ async def post_message(
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     return await ai_service.send_rag_message(
-        db, ctx=ctx, conversation_id=conversation_id, question=payload.content
+        db,
+        ctx=ctx,
+        conversation_id=conversation_id,
+        question=payload.content,
+        version_id=payload.version_id,
+        include_supporting_docs=payload.include_supporting_docs,
     )
 
 

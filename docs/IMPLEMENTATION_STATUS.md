@@ -1,7 +1,7 @@
 # Implementation Status Tracker
 
-**Last Updated:** 2026-12-12  
-**Current Phase:** Phase 14 — Deployment & Production Readiness (Completed — All Phases 0–14 Complete)
+**Last Updated:** 2026-12-30  
+**Current Phase:** Product Expansion Complete — AI, Collaboration, Risk, Obligations, Redline Review, DocuSign JWT & Dynamic Reports (`20261230_0016`)
 
 ---
 
@@ -24,6 +24,8 @@
 | **Phase 12** | Analytics & Reporting | **Completed** | Alembic `20261212_0008` applied with RLS (`saved_filters`, `report_exports`); live SQL portfolio `/analytics/dashboard`, tenant-isolated unified `/search` wired to `Ctrl+K` Command Palette, `/reports` saved filters + CSV/PDF S3 exports, immutable `/audit-logs` explorer, and Executive Dashboard UI verified (`ruff`, 22 `pytest` tests, `eslint`, 8 Vitest tests, `next build` passing). |
 | **Phase 13** | Security & Performance Testing | **Completed** | Verified PostgreSQL `clm_app_user` `audit_logs` immutability, login `429` rate limits, upload MIME validation, AI token budget caps, full Alembic roundtrip (`upgrade head -> downgrade base -> upgrade head` across `0001..0008`), 23 `pytest` tests (`ruff` clean), 12 Vitest component tests (`eslint` clean), and live Playwright Chromium E2E suite (`e2e/`). |
 | **Phase 14** | Deployment & Production Readiness | **Completed** | Delivered `render.yaml` (`hosted_light`), `frontend/wrangler.jsonc`, `infra/cloudflare-cron-worker/` (`X-Internal-Cron-Secret`), `.github/workflows/ci.yml`, updated deployment docs, and verified final `ruff`, `pytest`, `eslint`, `vitest`, `next build`, live SEO/health endpoints, and Playwright Chromium E2E after final edits. |
+| **Phase 15** | Dynamic Reports, DocuSign JWT & Dedicated-Client Auth | **Completed** | Code-driven `XLSX`/`PDF`/`CSV` reporting (`builder.py`, 8 live datasets, INR formatting), **DocuSign JWT Grant** auto-refresh (`docusign_auth.py`), automatic Stamp Paper Page-1 merging (`build_effective_contract_pdf`), strict email OTP gate on `/public/sign/{token}/document`, 5-min post-sign countdown, public signup disabled (`403 PUBLIC_SIGNUP_DISABLED`), Admin **Create User / Edit Role / Send Welcome / Integrations** tab, logged-in **Change Password**, and optional per-user **TOTP 2FA**. |
+| **Phase 16** | AI, Collaboration & Contract Intelligence Expansion | **Completed** | Alembic `20261230_0016` applied with RLS. Added contract-scoped **AI Contract Assistant** (Groq `openai/gpt-oss-20b`, prompt-injection delimiters, citations, XSS-safe Markdown, copy button, author/timestamp), **Discussion** (`internal` / `external` / `document_comment`, threads, `@mentions`, reactions, in-app bell notifications), **Obligations AI Extraction** (`pending_review`, no invented dates), **Clause Intelligence**, **Risk Assessment** (calm `cl-panel` expandable rows), **Contract Relationships** (BFS cycle check), **Redline Review** (DOCX/PDF/TXT diff + accept/reject/flag), and renamed `Compare` → **`Compare Versions`**. |
 
 ---
 

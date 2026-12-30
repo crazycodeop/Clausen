@@ -12,6 +12,7 @@ from app.core.middleware import RequestContextMiddleware, configure_logging
 from app.modules.ai.router import router as ai_router
 from app.modules.auth.router import router as auth_router
 from app.modules.collaboration.router import router as collaboration_router
+from app.modules.contracts.intelligence import router as intelligence_router
 from app.modules.contracts.router import router as contracts_router
 from app.modules.counterparties.router import router as counterparties_router
 from app.modules.documents.router import router as documents_router
@@ -73,6 +74,7 @@ def create_app() -> FastAPI:
     app.include_router(rbac_router, prefix=settings.api_v1_prefix)
     app.include_router(counterparties_router, prefix=settings.api_v1_prefix)
     app.include_router(contracts_router, prefix=settings.api_v1_prefix)
+    app.include_router(intelligence_router, prefix=settings.api_v1_prefix)
     app.include_router(documents_router, prefix=settings.api_v1_prefix)
     app.include_router(templates_router, prefix=settings.api_v1_prefix)
     app.include_router(webdav_router, prefix=settings.api_v1_prefix)

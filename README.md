@@ -1,6 +1,15 @@
 # Clausen — Enterprise Contract Lifecycle Management
 
-An AI-powered, multi-tenant, provider-independent Contract Lifecycle Management platform built as a FastAPI modular monolith + Next.js App Router frontend, engineered for maximum workflow flexibility and zero-cost initial deployment.
+An AI-powered, dedicated-client, provider-independent Contract Lifecycle Management platform built as a FastAPI modular monolith + Next.js App Router frontend, featuring contract-scoped RAG (Groq LLM + pgvector), DocuSign JWT auto-refresh, Stamp Paper auto-merge, multi-channel collaboration, obligations tracking, risk assessment, clause intelligence, redline review, and dynamic XLSX/PDF/CSV reporting.
+
+## Key Capabilities
+
+- **Contract Lifecycle & Documents**: Template-based drafting, WebDAV Word/Writer editing, canonical LibreOffice PDF rendering, automatic Stamp Paper Page-1 merging, immutable version history, and **Compare Versions**.
+- **AI Contract Assistant (Talk to Contract)**: Contract-scoped `pgvector` HNSW + `tsvector` hybrid RAG with Groq LLM, prompt-injection delimiters, version/supporting-docs scope, XSS-safe Markdown rendering, author/timestamp labels, copy button, and clickable citations.
+- **Discussion & Collaboration**: Strictly isolated **Internal Only**, **External (Shared)**, and version-anchored **Document Comments** with threads, `@mentions`, reactions, search, and in-app notification bell alerts.
+- **Intelligence & Review**: AI-suggested **Obligations** (`pending_review`, never invents due dates), **Risk Assessment** & **Clause Standards** comparison, **Redline Review** for counterparty revisions, and cycle-checked **Contract Relationships**.
+- **Execution & Reports**: Sequential embedded **DocuSign** signing with **JWT Grant auto-refresh**, strict email **OTP gate** before viewing/signing, 5-minute post-sign countdown, and code-driven **XLSX** (`openpyxl`), **PDF** (ReportLab), and **CSV** exports.
+- **Admin & Security**: Dedicated single-client mode (public signup disabled), Admin-only **Team / Roles / Integrations** tabs in **Profile & Settings**, dynamic DB-driven role editing, Welcome + 24h Set Password links, Change Password, and optional per-user **TOTP 2FA**.
 
 ## Architecture & Documentation
 

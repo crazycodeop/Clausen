@@ -450,6 +450,43 @@ async def update_member(
     if payload.job_title is not None:
         mem.job_title = payload.job_title
 
+    if payload.role_id is not None:
+        from app.modules.rbac.models import Role, UserRoleAssignment
+
+        if mem.is_owner:
+            raise AppError(
+                "The organization owner's role cannot be changed.",
+                code="OWNER_ROLE_LOCKED",
+                status_code=400,
+            )
+        new_role = await db.get(Role, payload.role_id)
+        if not new_role or new_role.organization_id != ctx.organization_id:
+            raise NotFoundError("Selected role was not found in this workspace.")
+
+        await db.execute(
+            delete(UserRoleAssignment).where(
+                UserRoleAssignment.organization_id == ctx.organization_id,
+                UserRoleAssignment.membership_id == mem.id,
+            )
+        )
+        db.add(
+            UserRoleAssignment(
+                organization_id=ctx.organization_id,
+                membership_id=mem.id,
+                role_id=new_role.id,
+                assigned_by_user_id=ctx.user_id,
+            )
+        )
+        await record_audit_log(
+            db,
+            action="organization.member.role_changed",
+            resource_type="organization_membership",
+            resource_id=mem.id,
+            organization_id=ctx.organization_id,
+            actor_user_id=ctx.user_id,
+            after_state={"email": user.email, "role": new_role.name, "role_slug": new_role.slug},
+        )
+
     if payload.department_ids is not None:
         valid_depts = set(
             (

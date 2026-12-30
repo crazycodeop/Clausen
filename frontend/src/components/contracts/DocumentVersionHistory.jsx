@@ -246,7 +246,7 @@ export function DocumentVersionHistory({
                 setCompareOpen(true);
               }}
             >
-              Compare
+              Compare Versions
             </Button>
           ) : null}
           {headerExtra}

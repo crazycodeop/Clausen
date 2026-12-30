@@ -622,7 +622,7 @@ async def sync_docusign_after_return(
                     prev_sver = await db.get(DocumentVersion, req.signed_document_version_id)
                     if prev_sver:
                         prev_doc_id = prev_sver.document_id
-                _, signed_ver = await doc_service.create_system_document(
+                signed_doc, signed_ver = await doc_service.create_system_document(
                     db,
                     ctx=sys_ctx,
                     title=(
@@ -642,6 +642,8 @@ async def sync_docusign_after_return(
                     source_type="signed",
                     existing_document_id=prev_doc_id,
                 )
+                if all_signed and signed_doc is not None:
+                    signed_doc.title = f"{contract.title} (Executed via DocuSign)"
                 req.signed_document_version_id = signed_ver.id
 
         if all_signed:
