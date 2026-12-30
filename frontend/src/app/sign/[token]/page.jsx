@@ -99,6 +99,14 @@ export default function ExternalSigningPortalPage({ params }) {
   const [launchingDocuSign, setLaunchingDocuSign] = useState(false);
   const [syncingDocuSign, setSyncingDocuSign] = useState(false);
 
+  async function fetchDocumentBlob() {
+    const docRes = await fetch(`${API_BASE}/public/sign/${encodeURIComponent(token)}/document`);
+    if (docRes.ok) {
+      const blob = await docRes.blob();
+      setDocBlob(blob);
+    }
+  }
+
   useEffect(() => {
     let cancelled = false;
     async function load() {
@@ -124,6 +132,16 @@ export default function ExternalSigningPortalPage({ params }) {
               json.participant.signed_at = json.participant.signed_at || new Date().toISOString();
               if (syncJson.post_sign_expires_at) {
                 json.participant.post_sign_expires_at = syncJson.post_sign_expires_at;
+                setPostSignExpiresAt(syncJson.post_sign_expires_at);
+                const rem = Math.max(
+                  0,
+                  Math.floor(
+                    (new Date(syncJson.post_sign_expires_at).getTime() - Date.now()) / 1000
+                  )
+                );
+                setSecondsLeft(rem);
+              } else {
+                setSecondsLeft(300);
               }
               setData({ ...json });
               setSignedPopup(true);
@@ -143,10 +161,18 @@ export default function ExternalSigningPortalPage({ params }) {
           setSecondsLeft(rem);
           setSignedPopup(true);
         }
-        const docRes = await fetch(`${API_BASE}/public/sign/${encodeURIComponent(token)}/document`);
-        if (docRes.ok) {
-          const blob = await docRes.blob();
-          if (!cancelled) setDocBlob(blob);
+        const needsOtp =
+          Boolean(json.participant?.otp_required) &&
+          !json.participant?.otp_verified &&
+          json.participant?.status !== "signed";
+        if (!needsOtp) {
+          const docRes = await fetch(
+            `${API_BASE}/public/sign/${encodeURIComponent(token)}/document`
+          );
+          if (docRes.ok) {
+            const blob = await docRes.blob();
+            if (!cancelled) setDocBlob(blob);
+          }
         }
       } catch (err) {
         if (!cancelled) setError(err.message);
@@ -328,11 +354,45 @@ export default function ExternalSigningPortalPage({ params }) {
             <Row gutter={[20, 20]}>
               <Col xs={24} lg={16}>
                 <Card title={data.contract.title} styles={{ body: { padding: 8 } }}>
-                  <DocumentFileViewer
-                    url={docUrl}
-                    mimeType={data.document.mime_type}
-                    filename={data.document.filename}
-                  />
+                  {data.participant.otp_required &&
+                  !data.participant.otp_verified &&
+                  data.participant.status !== "signed" ? (
+                    <div
+                      style={{
+                        minHeight: 360,
+                        display: "flex",
+                        flexDirection: "column",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        textAlign: "center",
+                        padding: 32,
+                        gap: 10,
+                      }}
+                    >
+                      <ShieldAlert size={34} style={{ color: accentColor }} />
+                      <h2 style={{ fontSize: 16, fontWeight: 600, margin: 0 }}>
+                        Email verification required to view this agreement
+                      </h2>
+                      <p
+                        style={{
+                          fontSize: 13,
+                          color: "var(--cl-text-muted)",
+                          maxWidth: 420,
+                          margin: 0,
+                        }}
+                      >
+                        For security, send and verify the one-time code sent to{" "}
+                        <strong>{data.participant.email}</strong> on the right panel to unlock
+                        the contract document.
+                      </p>
+                    </div>
+                  ) : (
+                    <DocumentFileViewer
+                      url={docUrl}
+                      mimeType={data.document.mime_type}
+                      filename={data.document.filename}
+                    />
+                  )}
                 </Card>
               </Col>
 
@@ -442,6 +502,7 @@ export default function ExternalSigningPortalPage({ params }) {
                                     ...p,
                                     participant: { ...p.participant, otp_verified: true },
                                   }));
+                                  await fetchDocumentBlob();
                                 } catch (err) {
                                   setOtpError(err.message);
                                 } finally {
@@ -463,14 +524,37 @@ export default function ExternalSigningPortalPage({ params }) {
                           Ready to sign with DocuSign
                         </div>
                         <div style={{ fontSize: 12.5, color: "var(--cl-text-muted)" }}>
-                          Your identity is verified. Click below to open the official DocuSign
-                          signing screen and place your signature.
+                          {data.envelope?.signing_placement_mode === "custom"
+                            ? "Signature boxes are pre-placed at the custom locations chosen for this agreement. Enter your authorized signatory name below, then review and sign in DocuSign."
+                            : "Signature boxes are automatically placed in the footer of every page. Enter your authorized signatory name below, then review and sign in DocuSign — no manual placement needed."}
+                        </div>
+                        <div>
+                          <label
+                            htmlFor="authorized-signatory-name"
+                            style={{
+                              display: "block",
+                              fontSize: 12,
+                              fontWeight: 500,
+                              marginBottom: 6,
+                              color: "var(--cl-text)",
+                            }}
+                          >
+                            Authorized Signatory Name
+                          </label>
+                          <Input
+                            id="authorized-signatory-name"
+                            value={typedName}
+                            onChange={(e) => setTypedName(e.target.value)}
+                            placeholder="Enter full legal name"
+                            required
+                          />
                         </div>
                         {actionError ? <Alert type="error" showIcon title={actionError} /> : null}
                         <Button
                           type="primary"
                           block
                           loading={launchingDocuSign}
+                          disabled={typedName.trim().length < 2}
                           icon={<ExternalLink size={14} />}
                           onClick={async () => {
                             setActionError("");
@@ -478,7 +562,11 @@ export default function ExternalSigningPortalPage({ params }) {
                             try {
                               const r = await fetch(
                                 `${API_BASE}/public/sign/${encodeURIComponent(token)}/docusign/launch`,
-                                { method: "POST" }
+                                {
+                                  method: "POST",
+                                  headers: { "Content-Type": "application/json" },
+                                  body: JSON.stringify({ signatory_name: typedName.trim() }),
+                                }
                               );
                               const j = await r.json();
                               if (!r.ok) {
@@ -587,11 +675,11 @@ export default function ExternalSigningPortalPage({ params }) {
             </p>
           ) : (
             <p style={{ fontSize: 12.5, color: "var(--cl-text-muted)", marginBottom: 0 }}>
-              For security, this temporary session expires automatically in{" "}
+              You will be logged out automatically after 5 minutes (
               <strong>
                 {Math.floor(secondsLeft / 60)}:{String(secondsLeft % 60).padStart(2, "0")}
-              </strong>
-              . Download your signed copy before it closes.
+              </strong>{" "}
+              remaining). Download your signed copy before this session closes.
             </p>
           )}
         </Modal>

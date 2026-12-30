@@ -236,7 +236,7 @@ export default function ContractDetailPage({ params }) {
               p.decline_reason ||
               (p.participant_type === "internal"
                 ? "Internal Signatory"
-                : "Counterparty Signatory"),
+                : "External Party Signatory"),
             timestamp: p.signed_at || req.created_at,
           });
         }
@@ -401,9 +401,15 @@ export default function ContractDetailPage({ params }) {
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json?.error?.message || "Invalid stamp paper PDF.");
+      queryClient.invalidateQueries({ queryKey: ["contract", activeOrganizationId, id] });
       queryClient.invalidateQueries({ queryKey: ["contract-documents", activeOrganizationId, id] });
       queryClient.invalidateQueries({ queryKey: ["contract-timeline", activeOrganizationId, id] });
-      notify({ title: "Stamp paper uploaded", tone: "success" });
+      notify({
+        title: json?.final_pdf_built
+          ? `Stamp paper uploaded & merged as Page 1 (${json.final_pdf_page_count} pages)`
+          : "Stamp paper uploaded — will be fixed as Page 1 automatically",
+        tone: "success",
+      });
     } catch (err) {
       notify({ title: "Stamp paper error", description: err.message, tone: "danger" });
     } finally {
@@ -882,7 +888,7 @@ export default function ContractDetailPage({ params }) {
                 <span className="cl-kv-value">{currentStage.label}</span>
               </div>
               <div className="cl-kv-row">
-                <span className="cl-kv-label">Counterparty</span>
+                <span className="cl-kv-label">External Party</span>
                 <span className="cl-kv-value">
                   {counterparty?.counterparty_name || "—"}
                 </span>
@@ -1066,13 +1072,13 @@ export default function ContractDetailPage({ params }) {
                   <div className="cl-panel">
                     <div className="cl-panel-header">
                       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                        <h2 className="cl-panel-title">Counterparty Signatory & Contacts</h2>
+                        <h2 className="cl-panel-title">External Party Signatory & Contacts</h2>
                         <span className="cl-count-pill">{externalContacts.length}</span>
                       </div>
                     </div>
                     {renderPersonTable(
                       externalContacts,
-                      "No counterparty signatory attached yet."
+                      "No external party signatory attached yet."
                     )}
                   </div>
 
@@ -1333,8 +1339,8 @@ export default function ContractDetailPage({ params }) {
                     <div style={{ fontWeight: 600, fontSize: 13 }}>Stamp Paper (PDF)</div>
                     <div style={{ fontSize: 12, color: "var(--cl-text-muted)" }}>
                       {latestStamp
-                        ? latestStamp.title
-                        : "Not uploaded. Always merged as page 1 of the Final Agreement."}
+                        ? `${latestStamp.title} — fixed as Page 1 in review, approval, signing & download.`
+                        : "Not uploaded. Automatically fixed as Page 1 in review, approval, signing & download."}
                     </div>
                   </div>
                   <Space wrap size={8}>
@@ -1365,15 +1371,6 @@ export default function ContractDetailPage({ params }) {
                           {latestStamp ? "Replace PDF" : "Upload PDF"}
                         </Button>
                       </Upload>
-                    ) : null}
-                    {canEditOfficial && finalPdfDocs.length === 0 ? (
-                      <Button
-                        size="small"
-                        loading={buildingFinal}
-                        onClick={handleBuildFinal}
-                      >
-                        Build Combined PDF
-                      </Button>
                     ) : null}
                   </Space>
                 </div>

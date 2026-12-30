@@ -265,38 +265,52 @@ class DocuSignSandboxAdapter(SandboxSignatureAdapter):
             role_fields = [f for f in signature_fields if f.get("party_role") == role]
             tabs: dict[str, list[dict[str, str]]] = {}
 
-            if signing_placement_mode == "footer" or not role_fields:
-                # Auto-place signHereTabs in the footer of every page so signers NEVER
-                # get dropped into free-form signing or have to manually drag a box.
+            if signing_placement_mode == "footer":
+                # Auto-place compact signHereTabs in the footer of EVERY page (1..N),
+                # including 30+ page agreements, so signers NEVER have to drag boxes.
                 for page_no, (pw, ph) in enumerate(page_sizes, start=1):
                     x_pt = 48 if role == "internal" else max(120, int(pw - 185))
-                    y_pt = max(24, int(ph - 62))
+                    y_pt = max(24, int(ph - 76))
                     tabs.setdefault("signHereTabs", []).append(
                         {
                             "documentId": "1",
                             "pageNumber": str(page_no),
                             "xPosition": str(x_pt),
                             "yPosition": str(y_pt),
+                            "optional": "false",
+                            "scaleValue": "0.75",
                         }
                     )
             else:
+                # Strict custom placement mode: NEVER silently auto-place footer tabs.
+                # Require at least one placed field for this signer's role.
+                if not role_fields:
+                    role_label = "Internal Party" if role == "internal" else "Counterparty"
+                    raise AppError(
+                        f"Custom signing mode requires at least one placed signature box "
+                        f"for {role_label}. Open Signing Placement to add it before sending.",
+                        code="SIGNATURE_FIELDS_MISSING",
+                        status_code=422,
+                    )
                 for f in role_fields:
                     ftype = f.get("field_type", "signature")
                     page_no = max(1, min(len(page_sizes), int(f.get("page_number", 1))))
                     pw, ph = page_sizes[page_no - 1]
                     x_pt = str(max(10, round((float(f.get("x_pct", 10)) / 100.0) * pw)))
                     y_pt = str(max(10, round((float(f.get("y_pct", 80)) / 100.0) * ph)))
-                    tab = {
+                    tab: dict[str, str] = {
                         "documentId": "1",
                         "pageNumber": str(page_no),
                         "xPosition": x_pt,
                         "yPosition": y_pt,
+                        "optional": "false",
                     }
                     if ftype == "date":
                         tabs.setdefault("dateSignedTabs", []).append(tab)
                     elif ftype == "name":
                         tabs.setdefault("fullNameTabs", []).append(tab)
                     else:
+                        tab["scaleValue"] = "0.8"
                         tabs.setdefault("signHereTabs", []).append(tab)
 
             signer_obj: dict[str, Any] = {
@@ -331,6 +345,12 @@ class DocuSignSandboxAdapter(SandboxSignatureAdapter):
                 headers={"Authorization": f"Bearer {access_token}"},
                 json=envelope_body,
             )
+            if resp.status_code == 401:
+                raise AppError(
+                    "DocuSign sandbox token expired. Reconnect DocuSign in Integrations.",
+                    code="DOCUSIGN_TOKEN_EXPIRED",
+                    status_code=502,
+                )
             if resp.status_code >= 400:
                 raise AppError(
                     f"DocuSign sandbox returned HTTP {resp.status_code}: {resp.text[:300]}",
@@ -343,6 +363,54 @@ class DocuSignSandboxAdapter(SandboxSignatureAdapter):
                 status=data.get("status", "sent"),
                 raw_response=data,
             )
+
+    async def update_recipient_name(
+        self,
+        *,
+        envelope_id: str,
+        recipient_id: str,
+        recipient_email: str,
+        recipient_name: str,
+        client_user_id: str,
+        credentials: dict[str, Any],
+    ) -> None:
+        """Update a signer's authorized signatory name on a live DocuSign envelope.
+
+        DocuSign requires `views/recipient`'s `userName` to match the envelope recipient name.
+        """
+        account_id = (credentials.get("account_id") or "").strip()
+        access_token = (credentials.get("access_token") or "").strip()
+        base_url = (credentials.get("base_url") or "https://demo.docusign.net/restapi").rstrip("/")
+        url = f"{base_url}/v2.1/accounts/{account_id}/envelopes/{envelope_id}/recipients"
+        body = {
+            "signers": [
+                {
+                    "recipientId": recipient_id,
+                    "email": recipient_email,
+                    "name": recipient_name,
+                    "clientUserId": client_user_id,
+                }
+            ]
+        }
+        async with httpx.AsyncClient(timeout=20.0) as client:
+            resp = await client.put(
+                url,
+                headers={"Authorization": f"Bearer {access_token}"},
+                json=body,
+            )
+            if resp.status_code == 401:
+                raise AppError(
+                    "DocuSign sandbox token expired. Reconnect DocuSign in Integrations.",
+                    code="DOCUSIGN_TOKEN_EXPIRED",
+                    status_code=502,
+                )
+            if resp.status_code >= 400:
+                raise AppError(
+                    f"Could not update signatory name in DocuSign (HTTP {resp.status_code}): "
+                    f"{resp.text[:250]}",
+                    code="DOCUSIGN_UPDATE_ERROR",
+                    status_code=502,
+                )
 
     async def create_recipient_view(
         self,
@@ -378,6 +446,12 @@ class DocuSignSandboxAdapter(SandboxSignatureAdapter):
                 headers={"Authorization": f"Bearer {access_token}"},
                 json=body,
             )
+            if resp.status_code == 401:
+                raise AppError(
+                    "DocuSign sandbox token expired. Reconnect DocuSign in Integrations.",
+                    code="DOCUSIGN_TOKEN_EXPIRED",
+                    status_code=502,
+                )
             if resp.status_code >= 400:
                 raise AppError(
                     f"DocuSign signing view returned HTTP {resp.status_code}: {resp.text[:300]}",

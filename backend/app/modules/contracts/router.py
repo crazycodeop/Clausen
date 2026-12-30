@@ -898,12 +898,32 @@ async def upload_stamp_paper(
         after_state={"filename": safe_name, "page_count": page_count},
         metadata={"contract_id": str(contract.id)},
     )
+    await db.flush()
+    final_pdf_built = False
+    final_pdf_page_count: int | None = None
+    try:
+        rebuilt = await rebuild_contract_final_pdf(
+            db,
+            organization_id=ctx.organization_id,
+            contract=contract,
+            actor_user_id=ctx.user_id,
+            ip_address=ctx.ip_address,
+            trigger="stamp_paper_uploaded",
+        )
+        final_pdf_built = True
+        final_pdf_page_count = rebuilt.get("page_count")
+    except AppError:
+        # No main agreement attached yet — stamp paper is stored and will be prepended
+        # automatically as soon as the agreement PDF is built, previewed, signed, or downloaded.
+        pass
     await db.commit()
     return {
         "document_id": str(doc.id),
         "version_id": str(ver.id),
         "filename": safe_name,
         "page_count": page_count,
+        "final_pdf_built": final_pdf_built,
+        "final_pdf_page_count": final_pdf_page_count,
     }
 
 

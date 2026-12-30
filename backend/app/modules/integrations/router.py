@@ -2,7 +2,7 @@ import hashlib
 import hmac
 import json
 import time
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
@@ -211,6 +211,184 @@ async def create_integration(
     )
     await db.commit()
     return _serialize_credential(cred)
+
+
+class DocuSignJwtConnectRequest(BaseModel):
+    account_id: str = Field(min_length=1, max_length=128)
+    integration_key: str = Field(min_length=1, max_length=128)
+    user_id: str = Field(min_length=1, max_length=128)
+    private_key: str = Field(min_length=20)
+    base_url: str = Field(default="https://demo.docusign.net/restapi", max_length=300)
+    environment: str = Field(default="sandbox", pattern="^(sandbox|production)$")
+    is_default: bool = True
+
+
+@router.post("/integrations/docusign/connect-jwt")
+async def connect_docusign_jwt(
+    payload: DocuSignJwtConnectRequest,
+    ctx: TenantContext = Depends(require_permission("integrations:integration:manage")),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """Validate DocuSign JWT Grant, mint first access token, and upsert credential + provider."""
+    from app.modules.signatures.docusign_auth import mint_docusign_jwt_token
+    from app.modules.signatures.models import SignatureProvider
+
+    normalized_base = payload.base_url.strip().rstrip("/") or "https://demo.docusign.net/restapi"
+    if not normalized_base.endswith("/restapi"):
+        normalized_base = f"{normalized_base}/restapi"
+
+    access_token, expires_in = await mint_docusign_jwt_token(
+        integration_key=payload.integration_key.strip(),
+        user_id=payload.user_id.strip(),
+        private_key_pem=payload.private_key,
+        environment=payload.environment,
+    )
+    expires_at = datetime.now(UTC) + timedelta(seconds=expires_in)
+
+    secret_payload = {
+        "auth_mode": "jwt",
+        "account_id": payload.account_id.strip(),
+        "integration_key": payload.integration_key.strip(),
+        "user_id": payload.user_id.strip(),
+        "private_key": payload.private_key.strip().replace("\\n", "\n"),
+        "base_url": normalized_base,
+        "access_token": access_token,
+        "token_expires_at": expires_at.isoformat(),
+    }
+    config_metadata = {
+        "auth_mode": "jwt",
+        "account_id": payload.account_id.strip(),
+        "integration_key": payload.integration_key.strip(),
+        "user_id": payload.user_id.strip(),
+        "base_url": normalized_base,
+        "environment": payload.environment,
+        "token_expires_at": expires_at.isoformat(),
+    }
+
+    # Upsert existing DocuSign credential instead of creating duplicates
+    existing_creds = (
+        (
+            await db.execute(
+                select(IntegrationCredential)
+                .where(
+                    IntegrationCredential.organization_id == ctx.organization_id,
+                    IntegrationCredential.provider_code == "docusign",
+                )
+                .order_by(IntegrationCredential.created_at.desc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+    if existing_creds:
+        cred = existing_creds[0]
+        cred.encrypted_payload = encrypt_aes_gcm(
+            json.dumps(secret_payload),
+            aad=f"{ctx.organization_id}:{cred.id}",
+        )
+        cred.secret_hint = f"JWT ···{access_token[-4:]}"
+        cred.config_metadata = config_metadata
+        cred.last_tested_at = datetime.now(UTC)
+        cred.last_error = None
+        cred.status = "connected"
+        stale_cred_ids = [c.id for c in existing_creds[1:]]
+    else:
+        cred_id = uuid7()
+        cred = IntegrationCredential(
+            id=cred_id,
+            organization_id=ctx.organization_id,
+            category="signature",
+            provider_code="docusign",
+            label="DocuSign Developer Sandbox"
+            if payload.environment == "sandbox"
+            else "DocuSign Production",
+            encrypted_payload=encrypt_aes_gcm(
+                json.dumps(secret_payload),
+                aad=f"{ctx.organization_id}:{cred_id}",
+            ),
+            secret_hint=f"JWT ···{access_token[-4:]}",
+            config_metadata=config_metadata,
+            created_by_user_id=ctx.user_id,
+            last_tested_at=datetime.now(UTC),
+            status="connected",
+        )
+        db.add(cred)
+        stale_cred_ids = []
+    await db.flush()
+
+    # Upsert DocuSign SignatureProvider and enforce single default
+    all_provs = (
+        (
+            await db.execute(
+                select(SignatureProvider).where(
+                    SignatureProvider.organization_id == ctx.organization_id
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    if payload.is_default:
+        for p in all_provs:
+            p.is_default = False
+
+    ds_provs = [p for p in all_provs if p.provider_code == "docusign"]
+    if ds_provs:
+        prov = ds_provs[0]
+        prov.credential_id = cred.id
+        prov.environment = payload.environment
+        prov.settings = {
+            "base_url": normalized_base,
+            "account_id": payload.account_id.strip(),
+            "auth_mode": "jwt",
+        }
+        prov.is_default = payload.is_default
+        for extra in ds_provs[1:]:
+            await db.delete(extra)
+    else:
+        prov = SignatureProvider(
+            organization_id=ctx.organization_id,
+            provider_code="docusign",
+            display_name="DocuSign Developer Sandbox"
+            if payload.environment == "sandbox"
+            else "DocuSign Production",
+            environment=payload.environment,
+            credential_id=cred.id,
+            settings={
+                "base_url": normalized_base,
+                "account_id": payload.account_id.strip(),
+                "auth_mode": "jwt",
+            },
+            is_default=payload.is_default,
+        )
+        db.add(prov)
+
+    for scid in stale_cred_ids:
+        sc = await db.get(IntegrationCredential, scid)
+        if sc:
+            await db.delete(sc)
+
+    await record_audit_log(
+        db,
+        action="integration.docusign.jwt_connected",
+        resource_type="integration_credential",
+        resource_id=cred.id,
+        organization_id=ctx.organization_id,
+        actor_user_id=ctx.user_id,
+        after_state={
+            "auth_mode": "jwt",
+            "environment": payload.environment,
+            "expires_at": expires_at.isoformat(),
+        },
+    )
+    await db.commit()
+    return {
+        "credential_id": str(cred.id),
+        "provider_id": str(prov.id),
+        "auth_mode": "jwt",
+        "token_expires_at": expires_at.isoformat(),
+        "is_default": prov.is_default,
+    }
 
 
 @router.post("/integrations/{credential_id}/test")

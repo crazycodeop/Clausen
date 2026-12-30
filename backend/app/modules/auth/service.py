@@ -130,15 +130,28 @@ async def _issue_verification_email(
     await db.flush()
 
     verify_url = f"{settings.frontend_url}/verify-email?token={raw_token}"
+    from app.modules.notifications.templates import render_email_html
+
     await enqueue_and_send_email(
         db,
         recipient_email=user.email,
         subject="Verify your Clausen email address",
         template_key="verify_email",
-        html_body=(
-            f"<p>Welcome to Clausen, {user.full_name}.</p>"
-            f"<p>Verify your email address by opening this link (valid for 24 hours):</p>"
-            f"<p><a href='{verify_url}'>{verify_url}</a></p>"
+        html_body=render_email_html(
+            title="Verify your email address",
+            badge_label="Email Verification",
+            badge_tone="info",
+            greeting=f"Hi {user.full_name},",
+            intro=(
+                "Welcome to Clausen. Please confirm your email address to activate "
+                "your workspace account and receive contract notifications."
+            ),
+            cta_label="Verify Email Address",
+            cta_url=verify_url,
+            note=(
+                "This verification link expires in 24 hours. "
+                "If you did not sign up, ignore this email."
+            ),
         ),
         text_body=(
             f"Welcome to Clausen, {user.full_name}.\n\n"
@@ -276,8 +289,41 @@ async def verify_email_token(
         raise NotFoundError("User account not found.")
 
     row.used_at = now
-    if user.email_verified_at is None:
+    was_unverified = user.email_verified_at is None
+    if was_unverified:
         user.email_verified_at = now
+        from app.modules.notifications.templates import render_email_html
+
+        login_url = f"{settings.frontend_url}/login"
+        await enqueue_and_send_email(
+            db,
+            recipient_email=user.email,
+            subject="Welcome to Clausen",
+            template_key="welcome_user",
+            html_body=render_email_html(
+                title="Welcome to Clausen",
+                badge_label="Account Verified",
+                badge_tone="success",
+                greeting=f"Hi {user.full_name},",
+                intro=(
+                    "Your email address is verified and your Clausen account is ready. "
+                    "You can now sign in to draft, review, approve, and manage agreements."
+                ),
+                details=[
+                    ("Email", user.email),
+                    ("Security", "Optional two-factor authentication (2FA) available in Settings"),
+                ],
+                cta_label="Open Clausen",
+                cta_url=login_url,
+                note="Need to protect your account further? Enable 2FA under Profile & Settings.",
+            ),
+            text_body=(
+                f"Welcome to Clausen, {user.full_name}!\n\n"
+                f"Your email is verified. Sign in at:\n{login_url}\n"
+            ),
+            aggregate_type="user",
+            aggregate_id=user.id,
+        )
 
     await record_audit_log(
         db,
@@ -768,14 +814,29 @@ async def request_password_reset(db: AsyncSession, *, email: str) -> None:
     await db.flush()
 
     reset_url = f"{settings.frontend_url}/reset-password?token={raw_token}"
+    from app.modules.notifications.templates import render_email_html
+
     await enqueue_and_send_email(
         db,
         recipient_email=user.email,
         subject="Reset your Clausen password",
         template_key="password_reset",
-        html_body=(
-            f"<p>A password reset was requested for your Clausen account.</p>"
-            f"<p><a href='{reset_url}'>Reset Password</a> (valid for 30 minutes)</p>"
+        html_body=render_email_html(
+            title="Reset your password",
+            badge_label="Password Reset",
+            badge_tone="warning",
+            greeting=f"Hi {user.full_name},",
+            intro=(
+                "We received a request to reset the password for your Clausen workspace account. "
+                "Click the button below to choose a new password."
+            ),
+            details=[
+                ("Account", user.email),
+                ("Link Validity", "30 minutes"),
+            ],
+            cta_label="Reset Password",
+            cta_url=reset_url,
+            note="If you did not request a password reset, you can safely ignore this email.",
         ),
         text_body=f"Reset your Clausen password (valid 30 min):\n{reset_url}\n",
         aggregate_type="user",

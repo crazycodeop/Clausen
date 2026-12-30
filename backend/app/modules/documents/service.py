@@ -48,6 +48,7 @@ ALLOWED_MIME_TYPES = frozenset(
     {
         "application/pdf",
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         "application/msword",
         "text/plain",
         "text/markdown",
@@ -124,7 +125,10 @@ async def _doc_item(db: AsyncSession, doc: Document) -> DocumentItem:
 def _validate_upload_policy(org: Organization, mime_type: str, file_size_bytes: int) -> None:
     if mime_type not in ALLOWED_MIME_TYPES:
         raise AppError(
-            f"Unsupported MIME type '{mime_type}'. Allowed: PDF, DOCX, TXT, MD, CSV, PNG, JPEG.",
+            (
+                f"Unsupported MIME type '{mime_type}'. "
+                "Allowed: PDF, DOCX, XLSX, TXT, MD, CSV, PNG, JPEG."
+            ),
             code="UNSUPPORTED_FILE_TYPE",
             status_code=422,
         )

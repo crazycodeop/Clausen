@@ -7,6 +7,7 @@ from uuid import UUID
 import httpx
 import jwt as pyjwt
 from fastapi import APIRouter, Cookie, Depends, Query, Request, Response, status
+from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -67,16 +68,10 @@ async def register(
     request: Request,
     db: AsyncSession = Depends(get_db),
 ) -> RegisterResponse:
-    ip_addr, user_agent, request_id = extract_client_meta(request)
-    return await auth_service.register_user(
-        db,
-        email=payload.email,
-        password=payload.password,
-        full_name=payload.full_name,
-        organization_name=payload.organization_name,
-        ip_address=ip_addr,
-        user_agent=user_agent,
-        request_id=request_id,
+    raise AppError(
+        "Public registration is disabled. Contact your workspace administrator for an account.",
+        code="PUBLIC_SIGNUP_DISABLED",
+        status_code=403,
     )
 
 
@@ -223,6 +218,50 @@ async def reset_password(
     )
     _clear_refresh_cookie(response)
     return {"message": "Password updated. All active sessions have been signed out."}
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=8, max_length=128)
+
+
+@router.post("/change-password")
+async def change_password(
+    payload: ChangePasswordRequest,
+    auth: AuthContext = Depends(get_current_auth),
+    db: AsyncSession = Depends(get_db),
+) -> dict[str, str]:
+    """Allow any authenticated org user to change their password."""
+    from app.core.security import hash_password, verify_password
+    from app.modules.audit.service import record_audit_log
+
+    if not auth.user.password_hash or not verify_password(
+        payload.current_password, auth.user.password_hash
+    ):
+        raise AppError(
+            "Current password is incorrect.",
+            code="INVALID_CURRENT_PASSWORD",
+            status_code=400,
+        )
+    if payload.current_password == payload.new_password:
+        raise AppError(
+            "New password must be different from your current password.",
+            code="PASSWORD_UNCHANGED",
+            status_code=400,
+        )
+    auth.user.password_hash = hash_password(payload.new_password)
+    await record_audit_log(
+        db,
+        action="auth.password.changed",
+        resource_type="user",
+        resource_id=auth.user.id,
+        actor_user_id=auth.user.id,
+        ip_address=auth.ip_address,
+        user_agent=auth.user_agent,
+        request_id=auth.request_id,
+    )
+    await db.commit()
+    return {"message": "Password updated successfully."}
 
 
 @router.get("/oauth/google/start")

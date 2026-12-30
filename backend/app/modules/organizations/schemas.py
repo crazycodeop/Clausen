@@ -76,6 +76,13 @@ class MemberItem(BaseModel):
     status: str
     is_owner: bool
     job_title: str | None
+    user_type: str = "Team Member"
+    roles: list[str] = Field(default_factory=list)
+    role_slugs: list[str] = Field(default_factory=list)
+    permissions: list[str] = Field(default_factory=list)
+    email_verified: bool = False
+    mfa_enabled: bool = False
+    last_login_at: datetime | None = None
     department_ids: list[UUID] = Field(default_factory=list)
     joined_at: datetime
 

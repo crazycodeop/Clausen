@@ -188,9 +188,9 @@ export default function LoginPage() {
             <Link href="/forgot-password" style={{ color: "var(--cl-text-muted)" }}>
               Forgot password?
             </Link>
-            <Link href="/register" style={{ fontWeight: 500 }}>
-              Create account
-            </Link>
+            <span style={{ color: "var(--cl-text-muted)", fontSize: 12 }}>
+              Accounts are managed by your admin
+            </span>
           </div>
         </div>
       )}

@@ -107,7 +107,7 @@ export function formatActivityDetail(ev) {
   if (meta.comments) parts.push(`Remarks: ${meta.comments}`);
   if (meta.actor_job_title) parts.push(meta.actor_job_title);
   if (meta.party_role) {
-    parts.push(meta.party_role === "internal" ? "Internal party" : "Counterparty");
+    parts.push(meta.party_role === "internal" ? "Internal party" : "External party");
   }
   if (meta.signature_type) parts.push(`${meta.signature_type} signature`);
   if (after.to_status_name) {

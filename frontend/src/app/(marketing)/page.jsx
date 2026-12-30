@@ -30,16 +30,11 @@ export default function HomePage() {
                 </Button>
               </Link>
             ) : (
-              <>
-                <Link href="/login">
-                  <Button size="small">Sign In</Button>
-                </Link>
-                <Link href="/register">
-                  <Button type="primary" size="small">
-                    Create Account
-                  </Button>
-                </Link>
-              </>
+              <Link href="/login">
+                <Button type="primary" size="small">
+                  Sign In
+                </Button>
+              </Link>
             )}
           </Space>
         </div>
@@ -70,9 +65,6 @@ export default function HomePage() {
               <Button type="primary" size="large">
                 {isAuthenticated ? "Go to Dashboard" : "Sign In"}
               </Button>
-            </Link>
-            <Link href="/register">
-              <Button size="large">Create Organization</Button>
             </Link>
           </Space>
         </div>

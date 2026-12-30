@@ -1,4 +1,3 @@
-import asyncio
 import html
 import json
 import secrets
@@ -144,6 +143,21 @@ async def create_provider(
     ctx: TenantContext = Depends(require_permission("signatures:provider:manage")),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
+    if payload.is_default:
+        existing_defaults = (
+            (
+                await db.execute(
+                    select(SignatureProvider).where(
+                        SignatureProvider.organization_id == ctx.organization_id,
+                        SignatureProvider.is_default.is_(True),
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        for existing in existing_defaults:
+            existing.is_default = False
     prov = SignatureProvider(
         organization_id=ctx.organization_id,
         provider_code=payload.provider_code,
@@ -440,24 +454,26 @@ async def create_signature_request(
 
     adapter = get_signature_adapter(prov.provider_code)
     if isinstance(adapter, DocuSignSandboxAdapter):
-        creds: dict[str, Any] = dict(prov.settings or {})
-        if prov.credential_id:
-            cred_row = await db.get(IntegrationCredential, prov.credential_id)
-            if cred_row and cred_row.organization_id == ctx.organization_id:
-                creds.update(decrypt_credential_payload(cred_row))
-        from pathlib import Path
+        from app.modules.signatures.docusign_auth import ensure_fresh_docusign_credentials
 
-        from app.modules.documents.pdf_render import ensure_version_rendered_pdf
+        cred_row = (
+            await db.get(IntegrationCredential, prov.credential_id)
+            if prov.credential_id
+            else None
+        )
+        if cred_row and cred_row.organization_id != ctx.organization_id:
+            cred_row = None
+        creds = await ensure_fresh_docusign_credentials(
+            db,
+            cred_row=cred_row,
+            settings=prov.settings or {},
+            environment=prov.environment or "sandbox",
+        )
+        from app.modules.documents.stamp_builder import build_effective_contract_pdf
 
-        canonical_pdf = await ensure_version_rendered_pdf(db, ver, force=False)
-        if canonical_pdf is not None:
-            doc_bytes = canonical_pdf
-            doc_name = f"{Path(ver.original_filename or 'agreement').stem}.pdf"
-        else:
-            doc_bytes = await asyncio.to_thread(
-                doc_service._read_s3_object, ver.storage_bucket, ver.storage_key
-            )
-            doc_name = ver.original_filename
+        doc_bytes, doc_name, _has_stamp = await build_effective_contract_pdf(
+            db, organization_id=ctx.organization_id, contract=contract
+        )
         env_res = await adapter.create_remote_envelope(
             title=payload.title,
             document_bytes=doc_bytes,

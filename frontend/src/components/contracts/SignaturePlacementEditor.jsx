@@ -11,7 +11,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjsLi
 
 const FIELD_PRESETS = [
   { party_role: "internal", field_type: "signature", label: "Internal Sign", w: 17, h: 4.2 },
-  { party_role: "counterparty", field_type: "signature", label: "Counterparty Sign", w: 17, h: 4.2 },
+  { party_role: "counterparty", field_type: "signature", label: "External Party Sign", w: 17, h: 4.2 },
 ];
 
 const DND_MIME = "application/x-clausen-sig-field";
@@ -422,18 +422,37 @@ export function SignaturePlacementEditor({
     async function loadPages() {
       setDocLoading(true);
       try {
-        const urlRes = await apiRequest(
-          `/documents/${documentId}/versions/${versionId}/download-url`
-        );
-        const res = await fetch(urlRes.download_url);
+        // Always load the canonical rendered PDF first so page breaks & dragged
+        // coordinates match the exact PDF sent to DocuSign 1:1.
+        let fetchUrl = null;
+        let treatAsPdf = false;
+        try {
+          const pdfRes = await apiRequest(
+            `/documents/${documentId}/versions/${versionId}/preview-pdf-url`
+          );
+          if (pdfRes?.download_url) {
+            fetchUrl = pdfRes.download_url;
+            treatAsPdf = true;
+          }
+        } catch {
+          // Fall back to raw file URL if canonical PDF endpoint is unavailable
+        }
+        if (!fetchUrl) {
+          const urlRes = await apiRequest(
+            `/documents/${documentId}/versions/${versionId}/download-url`
+          );
+          fetchUrl = urlRes.download_url;
+        }
+        const res = await fetch(fetchUrl);
         if (!res.ok) throw new Error("Document fetch failed");
         const blob = await res.blob();
         const ab = await blob.arrayBuffer();
         if (cancelled) return;
 
         const lower = (documentFilename || "").toLowerCase();
-        const isPdf = documentMime === "application/pdf" || lower.endsWith(".pdf");
-        const isDocx = documentMime.includes("wordprocessingml") || lower.endsWith(".docx");
+        const isPdf = treatAsPdf || documentMime === "application/pdf" || lower.endsWith(".pdf");
+        const isDocx =
+          !isPdf && (documentMime.includes("wordprocessingml") || lower.endsWith(".docx"));
 
         if (isPdf) {
           const pdf = await pdfjsLib.getDocument({ data: ab }).promise;
@@ -595,7 +614,7 @@ export function SignaturePlacementEditor({
             Standard footer signature block
           </div>
           <p style={{ margin: "6px 0 0" }}>
-            Both internal party and counterparty signatures are placed automatically in the footer
+            Both internal party and external party signatures are placed automatically in the footer
             of the executed agreement. Switch to{" "}
             <strong style={{ color: "var(--cl-text)" }}>Custom Positions</strong> to drag fields
             directly onto any page.
@@ -716,7 +735,7 @@ export function SignaturePlacementEditor({
             }}
           >
             Drag any button directly onto any page (or click to drop on Page {activePage}). Blue =
-            Internal Party · Amber = Counterparty.
+            Internal Party · Amber = External Party.
           </div>
         </div>
       )}

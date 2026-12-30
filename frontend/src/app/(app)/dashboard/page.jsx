@@ -31,7 +31,7 @@ export default function DashboardPage() {
   });
 
   const inboxQuery = useQuery({
-    queryKey: ["approvals-inbox", activeOrganizationId],
+    queryKey: ["approvals-inbox", activeOrganizationId, user?.id],
     queryFn: () => apiRequest("/approvals/inbox"),
     enabled: isAuthenticated && Boolean(activeOrganizationId) && canDecideApprovals,
   });
@@ -504,7 +504,7 @@ export default function DashboardPage() {
                 className="cl-panel-body"
                 style={{ fontSize: 12.5, color: "var(--cl-text-muted)" }}
               >
-                No counterparty agreements yet.
+                No external party agreements yet.
               </div>
             ) : (
               topCounterparties.map((cp) => (

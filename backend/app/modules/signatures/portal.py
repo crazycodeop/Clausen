@@ -301,7 +301,13 @@ async def get_signing_document(
 ) -> Response:
     from app.modules.documents.pdf_render import ensure_version_rendered_pdf
 
-    _, req, _, ver = await _load_token_context(db, token)
+    part, req, _, ver = await _load_token_context(db, token)
+    if part.otp_required and not part.otp_verified_at and part.status != "signed":
+        raise AppError(
+            "Verify the one-time code sent to your email before viewing this agreement.",
+            code="OTP_VERIFICATION_REQUIRED",
+            status_code=403,
+        )
     # If an earlier signatory (e.g., internal party) has already signed, ALWAYS serve
     # the live DocuSign-signed PDF so the counterparty sees their signature!
     if req.signed_document_version_id:
@@ -322,6 +328,23 @@ async def get_signing_document(
                         )
                     },
                 )
+    try:
+        from app.modules.contracts.models import Contract
+        from app.modules.documents.stamp_builder import build_effective_contract_pdf
+
+        contract_row = await db.get(Contract, req.contract_id)
+        if contract_row:
+            eff_pdf, eff_name, _has_stamp = await build_effective_contract_pdf(
+                db, organization_id=req.organization_id, contract=contract_row
+            )
+            await db.commit()
+            return Response(
+                content=eff_pdf,
+                media_type="application/pdf",
+                headers={"Content-Disposition": f'inline; filename="{eff_name}"'},
+            )
+    except Exception:
+        pass
     try:
         canonical_pdf = await ensure_version_rendered_pdf(db, ver, force=False)
         if canonical_pdf is not None:
@@ -344,7 +367,7 @@ async def get_signing_document(
 
 async def _load_docusign_creds(db: AsyncSession, req: SignatureRequest) -> dict[str, Any]:
     from app.modules.integrations.models import IntegrationCredential
-    from app.modules.integrations.router import decrypt_credential_payload
+    from app.modules.signatures.docusign_auth import ensure_fresh_docusign_credentials
 
     prov = await db.get(SignatureProvider, req.signature_provider_id)
     if not prov or prov.provider_code != "docusign":
@@ -353,18 +376,30 @@ async def _load_docusign_creds(db: AsyncSession, req: SignatureRequest) -> dict[
             code="NOT_DOCUSIGN",
             status_code=400,
         )
-    creds: dict[str, Any] = dict(prov.settings or {})
-    if prov.credential_id:
-        cred_row = await db.get(IntegrationCredential, prov.credential_id)
-        if cred_row and cred_row.organization_id == req.organization_id:
-            creds.update(decrypt_credential_payload(cred_row))
-    return creds
+    cred_row = (
+        await db.get(IntegrationCredential, prov.credential_id)
+        if prov.credential_id
+        else None
+    )
+    if cred_row and cred_row.organization_id != req.organization_id:
+        cred_row = None
+    return await ensure_fresh_docusign_credentials(
+        db,
+        cred_row=cred_row,
+        settings=prov.settings or {},
+        environment=prov.environment or "sandbox",
+    )
+
+
+class DocuSignLaunchPayload(BaseModel):
+    signatory_name: str | None = Field(default=None, max_length=200)
 
 
 @router.post("/{token}/docusign/launch")
 async def launch_docusign_embedded(
     token: str,
     request: Request,
+    payload: DocuSignLaunchPayload | None = None,
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, str]:
     """Create a live embedded DocuSign signing session URL after OTP verification."""
@@ -384,6 +419,14 @@ async def launch_docusign_embedded(
     if not req.provider_envelope_id:
         raise AppError("DocuSign envelope ID missing.", code="ENVELOPE_MISSING", status_code=422)
 
+    desired_name = ((payload.signatory_name if payload else None) or "").strip()
+    if desired_name and len(desired_name) < 2:
+        raise AppError(
+            "Authorized signatory name must be at least 2 characters.",
+            code="INVALID_SIGNATORY_NAME",
+            status_code=422,
+        )
+
     all_parts = (
         (
             await db.execute(
@@ -401,11 +444,24 @@ async def launch_docusign_embedded(
     idx = next((i for i, p in enumerate(all_parts, start=1) if p.id == part.id), 1)
     creds = await _load_docusign_creds(db, req)
     adapter = DocuSignSandboxAdapter()
+
+    effective_name = desired_name or part.name
+    if desired_name and desired_name != part.name:
+        await adapter.update_recipient_name(
+            envelope_id=req.provider_envelope_id,
+            recipient_id=str(idx),
+            recipient_email=part.email,
+            recipient_name=effective_name,
+            client_user_id=f"clausen-{idx}",
+            credentials=creds,
+        )
+        part.name = effective_name
+
     return_url = f"{settings.frontend_url.rstrip('/')}/sign/{token}?docusign_event=returned"
     signing_url = await adapter.create_recipient_view(
         envelope_id=req.provider_envelope_id,
         recipient_email=part.email,
-        recipient_name=part.name,
+        recipient_name=effective_name,
         client_user_id=f"clausen-{idx}",
         return_url=return_url,
         credentials=creds,
@@ -421,7 +477,11 @@ async def launch_docusign_embedded(
         actor_user_id=part.user_id,
         ip_address=ip,
         user_agent=ua,
-        metadata={"signer_email": part.email, "contract_id": str(contract.id)},
+        metadata={
+            "signer_name": effective_name,
+            "signer_email": part.email,
+            "contract_id": str(contract.id),
+        },
     )
     await db.commit()
     return {"signing_url": signing_url}

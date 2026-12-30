@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useMemo, useState } from "react";
+import { Suspense, useMemo, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -25,6 +25,11 @@ function ContractsPageInner() {
   const [query, setQuery] = useState("");
   const [stageFilter, setStageFilter] = useState("all");
 
+  const isClient = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false
+  );
   const newParam = searchParams.get("new");
   const [prevNewParam, setPrevNewParam] = useState(newParam);
   const [createOpen, setCreateOpen] = useState(() => newParam === "1");
@@ -133,7 +138,7 @@ function ContractsPageInner() {
             allowClear
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search title, ID, counterparty..."
+            placeholder="Search title, ID, organization..."
             prefix={<Search size={14} style={{ color: "var(--cl-text-muted)" }} />}
             style={{ width: 256, maxWidth: "100%" }}
           />
@@ -166,7 +171,7 @@ function ContractsPageInner() {
           },
           {
             key: "parties",
-            header: "Counterparty",
+            header: "Organization",
             render: (r) => {
               const cp = (r.parties || []).find((p) => p.party_role !== "internal");
               return (
@@ -244,7 +249,9 @@ function ContractsPageInner() {
         }
       />
 
-      <CreateContractWizard open={createOpen} onOpenChange={setCreateOpen} />
+      {isClient ? (
+        <CreateContractWizard open={createOpen} onOpenChange={setCreateOpen} />
+      ) : null}
     </div>
   );
 }

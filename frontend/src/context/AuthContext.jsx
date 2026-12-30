@@ -8,6 +8,7 @@ import {
   useMemo,
   useState,
 } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   apiRequest,
   getAccessToken,
@@ -37,6 +38,7 @@ const AuthContext = createContext({
 });
 
 export function AuthProvider({ children }) {
+  const queryClient = useQueryClient();
   const [user, setUser] = useState(null);
   const [organizations, setOrganizations] = useState([]);
   const [activeOrgId, setActiveOrgIdState] = useState(() =>
@@ -119,6 +121,7 @@ export function AuthProvider({ children }) {
   }, [hydrateMe]);
 
   const completeAuthSession = useCallback(async (authPayload) => {
+    queryClient.clear();
     if (authPayload?.access_token) {
       setAccessToken(authPayload.access_token);
     }
@@ -146,7 +149,7 @@ export function AuthProvider({ children }) {
       }
     }
     setIsLoading(false);
-  }, []);
+  }, [queryClient]);
 
   const switchOrganization = useCallback(async (orgId) => {
     setActiveOrganizationId(orgId);
@@ -172,13 +175,14 @@ export function AuthProvider({ children }) {
     } catch {
       // Clear local state regardless
     } finally {
+      queryClient.clear();
       setAccessToken(null);
       setActiveOrganizationId(null);
       setUser(null);
       setOrganizations([]);
       setActiveOrgIdState(null);
     }
-  }, []);
+  }, [queryClient]);
 
   const logoutAll = useCallback(async () => {
     try {
@@ -186,13 +190,14 @@ export function AuthProvider({ children }) {
     } catch {
       // Clear local state regardless
     } finally {
+      queryClient.clear();
       setAccessToken(null);
       setActiveOrganizationId(null);
       setUser(null);
       setOrganizations([]);
       setActiveOrgIdState(null);
     }
-  }, []);
+  }, [queryClient]);
 
   const activeOrganization = useMemo(
     () => organizations.find((o) => o.id === activeOrgId) || organizations[0] || null,

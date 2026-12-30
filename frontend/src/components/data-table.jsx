@@ -38,6 +38,16 @@ export function DataTable({
 
   const getKey = (row, idx) => String(rowKey(row, idx));
 
+  const keyedRows = useMemo(
+    () =>
+      filteredRows.map((r, idx) => ({
+        ...r,
+        __cl_row_key: getKey(r, idx),
+      })),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [filteredRows]
+  );
+
   const selectedRows = useMemo(
     () => rows.filter((r, i) => selectedRowKeys.includes(getKey(r, i))),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -139,9 +149,9 @@ export function DataTable({
 
       <Table
         columns={antColumns}
-        dataSource={filteredRows}
+        dataSource={keyedRows}
         loading={loading}
-        rowKey={(r) => String(rowKey(r, 0))}
+        rowKey="__cl_row_key"
         scroll={{ x: true }}
         size="middle"
         rowSelection={

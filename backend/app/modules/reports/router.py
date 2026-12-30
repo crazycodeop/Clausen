@@ -1,5 +1,3 @@
-import csv
-import io
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from uuid import UUID
@@ -25,9 +23,16 @@ from app.modules.documents import service as doc_service
 from app.modules.documents.models import Document, DocumentVersion
 from app.modules.rbac.deps import require_permission
 from app.modules.renewals.models import Obligation
+from app.modules.reports.builder import (
+    DATASET_LABELS,
+    build_report_dataset,
+    describe_filters,
+    export_csv_bytes,
+    export_pdf_bytes,
+    export_xlsx_bytes,
+)
 from app.modules.reports.models import ReportExport, SavedFilter
 from app.modules.templates.models import Clause
-from app.modules.templates.renderer import render_pdf_bytes
 from app.modules.workflows.models import ApprovalRequest
 
 router = APIRouter(tags=["Analytics, Unified Search & Reports"])
@@ -40,12 +45,28 @@ class SavedFilterCreate(BaseModel):
     is_shared: bool = False
 
 
+class ReportPreviewRequest(BaseModel):
+    report_type: str = Field(
+        default="contracts_portfolio",
+        pattern=(
+            "^(contracts_portfolio|expiring_renewals|approval_turnaround|"
+            "execution_signing|obligations_tracker|team_workload|"
+            "stopped_rejected|audit_summary)$"
+        ),
+    )
+    filters: dict[str, Any] = Field(default_factory=dict)
+
+
 class ReportExportCreate(BaseModel):
     report_type: str = Field(
         default="contracts_portfolio",
-        pattern="^(contracts_portfolio|obligations_tracker|audit_summary)$",
+        pattern=(
+            "^(contracts_portfolio|expiring_renewals|approval_turnaround|"
+            "execution_signing|obligations_tracker|team_workload|"
+            "stopped_rejected|audit_summary)$"
+        ),
     )
-    export_format: str = Field(default="csv", pattern="^(csv|pdf)$")
+    export_format: str = Field(default="xlsx", pattern="^(xlsx|pdf|csv)$")
     filters: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -582,18 +603,45 @@ async def delete_saved_filter(
     await db.commit()
 
 
-def _serialize_export(exp: ReportExport, download_url: str | None = None) -> dict:
+def _serialize_export(
+    exp: ReportExport,
+    download_url: str | None = None,
+    filename: str | None = None,
+    file_size_bytes: int | None = None,
+) -> dict:
     return {
         "id": str(exp.id),
         "report_type": exp.report_type,
+        "dataset_label": DATASET_LABELS.get(
+            exp.report_type, exp.report_type.replace("_", " ").title()
+        ),
         "export_format": exp.export_format,
+        "filters": exp.filters or {},
+        "filters_summary": describe_filters(exp.filters or {}),
         "status": exp.status,
         "document_id": str(exp.document_id) if exp.document_id else None,
         "version_id": str(exp.version_id) if exp.version_id else None,
+        "filename": filename,
+        "file_size_bytes": file_size_bytes,
         "download_url": download_url,
         "created_at": exp.created_at.isoformat(),
         "completed_at": exp.completed_at.isoformat() if exp.completed_at else None,
     }
+
+
+@router.post("/reports/preview")
+async def preview_report(
+    payload: ReportPreviewRequest,
+    ctx: TenantContext = Depends(require_permission("reports:analytics:read")),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """Return live filtered report dataset, KPIs, and stage breakdown for UI preview."""
+    return await build_report_dataset(
+        db,
+        org_id=ctx.organization_id,
+        report_type=payload.report_type,
+        filters=payload.filters,
+    )
 
 
 @router.get("/reports/exports")
@@ -616,13 +664,19 @@ async def list_report_exports(
     out = []
     for r in rows:
         url = None
+        filename = None
+        size_bytes = None
         if r.version_id:
             ver = await db.get(DocumentVersion, r.version_id)
             if ver:
+                filename = ver.original_filename
+                size_bytes = ver.file_size_bytes
                 url = doc_service._generate_presigned_get(
                     ver.storage_key, ver.original_filename, ver.mime_type
                 )
-        out.append(_serialize_export(r, download_url=url))
+        out.append(
+            _serialize_export(r, download_url=url, filename=filename, file_size_bytes=size_bytes)
+        )
     return out
 
 
@@ -632,90 +686,24 @@ async def create_report_export(
     ctx: TenantContext = Depends(require_permission("reports:analytics:read")),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
-    headers_row: list[str] = []
-    data_rows: list[list[str]] = []
+    dataset = await build_report_dataset(
+        db,
+        org_id=ctx.organization_id,
+        report_type=payload.report_type,
+        filters=payload.filters,
+    )
+    org_name = ctx.organization.name if ctx.organization else "Clausen"
 
-    if payload.report_type == "contracts_portfolio":
-        headers_row = ["Contract Number", "Title", "Currency", "Value", "Expiry Date", "Auto Renew"]
-        items = (
-            (
-                await db.execute(
-                    select(Contract)
-                    .where(
-                        Contract.organization_id == ctx.organization_id,
-                        Contract.deleted_at.is_(None),
-                    )
-                    .order_by(Contract.created_at.desc())
-                )
-            )
-            .scalars()
-            .all()
-        )
-        for c in items:
-            data_rows.append(
-                [
-                    c.contract_number,
-                    c.title,
-                    c.currency,
-                    str(c.contract_value or 0),
-                    c.expiry_date.isoformat() if c.expiry_date else "",
-                    "yes" if c.auto_renew else "no",
-                ]
-            )
-    elif payload.report_type == "obligations_tracker":
-        headers_row = ["Title", "Type", "Status", "Due Date"]
-        items = (
-            (
-                await db.execute(
-                    select(Obligation)
-                    .where(Obligation.organization_id == ctx.organization_id)
-                    .order_by(Obligation.due_date.asc())
-                )
-            )
-            .scalars()
-            .all()
-        )
-        for o in items:
-            data_rows.append(
-                [
-                    o.title,
-                    o.obligation_type,
-                    o.status,
-                    o.due_date.isoformat() if o.due_date else "",
-                ]
-            )
-    else:
-        headers_row = ["Action", "Resource Type", "Actor Type", "Created At"]
-        items = (
-            (
-                await db.execute(
-                    select(AuditLog)
-                    .where(AuditLog.organization_id == ctx.organization_id)
-                    .order_by(AuditLog.created_at.desc())
-                    .limit(200)
-                )
-            )
-            .scalars()
-            .all()
-        )
-        for a in items:
-            data_rows.append([a.action, a.resource_type, a.actor_type, a.created_at.isoformat()])
-
-    if payload.export_format == "csv":
-        buf = io.StringIO()
-        writer = csv.writer(buf)
-        writer.writerow(headers_row)
-        writer.writerows(data_rows)
-        file_bytes = buf.getvalue().encode("utf-8")
-        mime_type = "text/csv"
+    if payload.export_format == "xlsx":
+        file_bytes = export_xlsx_bytes(dataset, org_name=org_name)
+        mime_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        ext = "xlsx"
+    elif payload.export_format == "csv":
+        file_bytes = export_csv_bytes(dataset)
+        mime_type = "text/csv; charset=utf-8"
         ext = "csv"
     else:
-        lines = [" | ".join(headers_row)]
-        lines.extend(" | ".join(r) for r in data_rows[:100])
-        file_bytes = render_pdf_bytes(
-            f"Clausen Report: {payload.report_type}",
-            "\n".join(lines) if len(lines) > 1 else "No records matched.",
-        )
+        file_bytes = export_pdf_bytes(dataset, org_name=org_name)
         mime_type = "application/pdf"
         ext = "pdf"
 
@@ -723,7 +711,7 @@ async def create_report_export(
     doc, ver = await doc_service.create_system_document(
         db,
         ctx=ctx,
-        title=f"Report Export — {payload.report_type}",
+        title=f"Report Export — {dataset['dataset_label']}",
         filename=filename,
         mime_type=mime_type,
         data=file_bytes,
@@ -745,7 +733,9 @@ async def create_report_export(
     db.add(exp)
     await db.commit()
     url = doc_service._generate_presigned_get(ver.storage_key, ver.original_filename, ver.mime_type)
-    return _serialize_export(exp, download_url=url)
+    return _serialize_export(
+        exp, download_url=url, filename=ver.original_filename, file_size_bytes=ver.file_size_bytes
+    )
 
 
 @router.get("/reports/exports/{export_id}")

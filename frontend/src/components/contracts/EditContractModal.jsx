@@ -284,7 +284,7 @@ export function EditContractModal({ open, contract, onClose, onSaved }) {
       return;
     }
     if (!form.counterparty_id) {
-      notify({ title: "Select a counterparty organization", tone: "danger" });
+      notify({ title: "Select an external party organization", tone: "danger" });
       return;
     }
     setSaving(true);
@@ -399,7 +399,7 @@ export function EditContractModal({ open, contract, onClose, onSaved }) {
             </FormField>
           </Col>
           <Col xs={24} md={12}>
-            <FormField label="Counterparty Organization" htmlFor="ec-cp-party" required>
+            <FormField label="External Party Organization" htmlFor="ec-cp-party" required>
               <Space.Compact style={{ width: "100%" }}>
                 <Select
                   id="ec-cp-party"
@@ -407,7 +407,7 @@ export function EditContractModal({ open, contract, onClose, onSaved }) {
                   optionFilterProp="label"
                   style={{ width: "100%" }}
                   value={form.counterparty_id || undefined}
-                  placeholder="Select counterparty..."
+                  placeholder="Select organization..."
                   onChange={(val) =>
                     setForm((f) => ({
                       ...f,
@@ -512,7 +512,7 @@ export function EditContractModal({ open, contract, onClose, onSaved }) {
                   marginBottom: 6,
                 }}
               >
-                <span style={{ fontSize: 12, fontWeight: 600 }}>Counterparty Signatory</span>
+                <span style={{ fontSize: 12, fontWeight: 600 }}>External Party Signatory</span>
                 <Button
                   size="small"
                   disabled={!form.counterparty_id}
@@ -528,7 +528,7 @@ export function EditContractModal({ open, contract, onClose, onSaved }) {
                 style={{ width: "100%" }}
                 disabled={!form.counterparty_id}
                 value={form.counterparty_contact_id || undefined}
-                placeholder="Select counterparty signatory..."
+                placeholder="Select signatory..."
                 onChange={(val) =>
                   setForm((f) => ({ ...f, counterparty_contact_id: val || "" }))
                 }

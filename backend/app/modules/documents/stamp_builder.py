@@ -247,3 +247,117 @@ def build_final_agreement_pdf(
     out = io.BytesIO()
     writer.write(out)
     return out.getvalue()
+
+
+async def build_effective_contract_pdf(
+    db: object,
+    *,
+    organization_id: object,
+    contract: object,
+) -> tuple[bytes, str, bool]:
+    """Return the authoritative PDF bytes for review, approval, signing, and download.
+
+    Always prepends the latest Stamp Paper PDF (when attached) as Page 1..N, followed
+    by the main agreement (canonical rendered PDF) and any included appendices.
+    """
+    import asyncio
+    from pathlib import Path
+
+    from sqlalchemy import select
+
+    from app.modules.documents import service as doc_service
+    from app.modules.documents.models import ContractAppendix, Document, DocumentVersion
+    from app.modules.documents.pdf_render import ensure_version_rendered_pdf
+
+    docs = (
+        (
+            await db.execute(
+                select(Document)
+                .where(
+                    Document.organization_id == organization_id,
+                    Document.contract_id == contract.id,
+                    Document.deleted_at.is_(None),
+                )
+                .order_by(Document.updated_at.desc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+    docs_by_id = {d.id: d for d in docs}
+    main_doc = next((d for d in docs if d.id == contract.primary_document_id), None) or next(
+        (d for d in docs if d.document_type == "contract_draft"), None
+    )
+    if not main_doc or not main_doc.current_version_id:
+        raise AppError("No main agreement document attached to this contract.", status_code=404)
+
+    main_ver = await db.get(DocumentVersion, main_doc.current_version_id)
+    if not main_ver:
+        raise AppError("Main agreement version not found.", status_code=404)
+
+    canonical_pdf = await ensure_version_rendered_pdf(db, main_ver, force=False)
+    if canonical_pdf is not None:
+        main_bytes = canonical_pdf
+        main_mime = "application/pdf"
+    else:
+        main_bytes = await asyncio.to_thread(
+            doc_service._read_s3_object, main_ver.storage_bucket, main_ver.storage_key
+        )
+        main_mime = main_ver.mime_type
+
+    stamp_doc = next((d for d in docs if d.document_type == "stamp_paper"), None)
+    stamp_bytes = None
+    if stamp_doc and stamp_doc.current_version_id:
+        sv = await db.get(DocumentVersion, stamp_doc.current_version_id)
+        if sv:
+            stamp_bytes = await asyncio.to_thread(
+                doc_service._read_s3_object, sv.storage_bucket, sv.storage_key
+            )
+
+    appendix_rows = (
+        (
+            await db.execute(
+                select(ContractAppendix)
+                .where(
+                    ContractAppendix.organization_id == organization_id,
+                    ContractAppendix.contract_id == contract.id,
+                    ContractAppendix.include_in_merge.is_(True),
+                )
+                .order_by(ContractAppendix.sort_order.asc(), ContractAppendix.created_at.asc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+    appendix_pdfs: list[bytes] = []
+    for arow in appendix_rows:
+        adoc = docs_by_id.get(arow.document_id)
+        if not adoc or not adoc.current_version_id:
+            continue
+        aver = await db.get(DocumentVersion, adoc.current_version_id)
+        if not aver or aver.mime_type != "application/pdf":
+            continue
+        abytes = await asyncio.to_thread(
+            doc_service._read_s3_object, aver.storage_bucket, aver.storage_key
+        )
+        if abytes.startswith(b"%PDF-"):
+            appendix_pdfs.append(abytes)
+
+    stem = Path(main_ver.original_filename or contract.contract_number or "agreement").stem
+    filename = f"{stem}.pdf"
+
+    if not stamp_bytes and not appendix_pdfs and canonical_pdf is not None:
+        return canonical_pdf, filename, False
+
+    pdf_bytes = await asyncio.to_thread(
+        build_final_agreement_pdf,
+        title=contract.title,
+        contract_number=contract.contract_number,
+        main_bytes=main_bytes,
+        main_mime=main_mime,
+        main_filename=main_ver.original_filename,
+        main_extracted_text=main_ver.extracted_text or "",
+        stamp_paper_bytes=stamp_bytes,
+        appendix_pdfs=appendix_pdfs,
+    )
+    return pdf_bytes, filename, bool(stamp_bytes)

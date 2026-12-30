@@ -329,14 +329,14 @@ export default function InitiateContractPage({ params }) {
                 <Alert
                   type="warning"
                   showIcon
-                  title="Both internal and counterparty signatories need a valid email on the contract before initiating execution."
+                  title="Both internal and external party signatories need a valid email on the contract before initiating execution."
                 />
               ) : null}
 
               <Row gutter={[16, 16]}>
                 {[
                   { label: "Internal Signatory", data: internalSigner },
-                  { label: "Counterparty Signatory", data: counterpartySigner },
+                  { label: "External Party Signatory", data: counterpartySigner },
                 ].map(({ label, data }) => (
                   <Col xs={24} md={12} key={label}>
                     <div

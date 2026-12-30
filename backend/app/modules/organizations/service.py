@@ -341,20 +341,85 @@ async def list_members(db: AsyncSession, *, ctx: TenantContext) -> list[MemberIt
     for dm in dept_rows:
         depts_by_member.setdefault(dm.membership_id, []).append(dm.department_id)
 
-    return [
-        MemberItem(
-            id=mem.id,
-            user_id=user.id,
-            email=user.email,
-            full_name=user.full_name,
-            status=mem.status,
-            is_owner=mem.is_owner,
-            job_title=mem.job_title,
-            department_ids=depts_by_member.get(mem.id, []),
-            joined_at=mem.joined_at,
+    # Fetch roles & permissions for each member in this workspace
+    from app.modules.rbac.models import Permission, Role, RolePermission, UserRoleAssignment
+
+    role_rows = (
+        await db.execute(
+            select(UserRoleAssignment.membership_id, Role.id, Role.name, Role.slug)
+            .join(Role, Role.id == UserRoleAssignment.role_id)
+            .where(UserRoleAssignment.organization_id == ctx.organization_id)
+            .order_by(Role.name.asc())
         )
-        for mem, user in rows
-    ]
+    ).all()
+    roles_by_member: dict[UUID, list[str]] = {}
+    slugs_by_member: dict[UUID, list[str]] = {}
+    role_ids_by_member: dict[UUID, set[UUID]] = {}
+    for mem_id, r_id, r_name, r_slug in role_rows:
+        roles_by_member.setdefault(mem_id, []).append(r_name)
+        slugs_by_member.setdefault(mem_id, []).append(r_slug)
+        role_ids_by_member.setdefault(mem_id, set()).add(r_id)
+
+    rp_rows = (
+        await db.execute(
+            select(RolePermission.role_id, Permission.code)
+            .join(Permission, Permission.id == RolePermission.permission_id)
+            .join(Role, Role.id == RolePermission.role_id)
+            .where(Role.organization_id == ctx.organization_id)
+        )
+    ).all()
+    perms_by_role: dict[UUID, set[str]] = {}
+    for r_id, p_code in rp_rows:
+        perms_by_role.setdefault(r_id, set()).add(p_code)
+
+    def _derive_user_type(is_owner: bool, slugs: list[str], job_title: str | None) -> str:
+        if is_owner or "owner" in slugs:
+            return "Admin / Owner"
+        if "contract_manager" in slugs or "legal_admin" in slugs:
+            return "Drafter"
+        if "legal_reviewer" in slugs:
+            return "Reviewer"
+        if "executive" in slugs:
+            return "Approver"
+        if "viewer" in slugs:
+            return (
+                "Authorized Signatory"
+                if "sign" in (job_title or "").lower()
+                else "Viewer"
+            )
+        return "Team Member"
+
+    items: list[MemberItem] = []
+    for mem, user in rows:
+        slugs = slugs_by_member.get(mem.id, [])
+        if mem.is_owner:
+            member_perms = ["* (All permissions)"]
+        else:
+            pset: set[str] = set()
+            for rid in role_ids_by_member.get(mem.id, set()):
+                pset.update(perms_by_role.get(rid, set()))
+            member_perms = sorted(pset)
+        items.append(
+            MemberItem(
+                id=mem.id,
+                user_id=user.id,
+                email=user.email,
+                full_name=user.full_name,
+                status=mem.status,
+                is_owner=mem.is_owner,
+                job_title=mem.job_title,
+                user_type=_derive_user_type(mem.is_owner, slugs, mem.job_title),
+                roles=roles_by_member.get(mem.id, []),
+                role_slugs=slugs,
+                permissions=member_perms,
+                email_verified=user.email_verified_at is not None,
+                mfa_enabled=bool(user.mfa_enabled),
+                last_login_at=user.last_login_at,
+                department_ids=depts_by_member.get(mem.id, []),
+                joined_at=mem.joined_at,
+            )
+        )
+    return items
 
 
 async def update_member(
@@ -541,15 +606,30 @@ async def create_invitation(
     await db.flush()
 
     invite_url = f"{settings.frontend_url}/invitations/accept?token={raw_token}"
+    from app.modules.notifications.templates import render_email_html
+
     await enqueue_and_send_email(
         db,
         recipient_email=normalized_email,
         subject=f"You have been invited to {ctx.organization.name} on Clausen",
         template_key="org_invitation",
-        html_body=(
-            f"<p>{ctx.user.full_name} invited you to join <strong>{ctx.organization.name}</strong> "
-            f"on Clausen.</p>"
-            f"<p><a href='{invite_url}'>Accept Invitation</a> (valid for 7 days)</p>"
+        html_body=render_email_html(
+            title=f"Join {ctx.organization.name}",
+            badge_label="Workspace Invitation",
+            badge_tone="info",
+            greeting="Hello,",
+            intro=(
+                f"{ctx.user.full_name} invited you to collaborate in "
+                f"{ctx.organization.name} on Clausen."
+            ),
+            details=[
+                ("Workspace", ctx.organization.name),
+                ("Invited By", ctx.user.full_name),
+                ("Expires In", "7 days"),
+            ],
+            cta_label="Accept Invitation",
+            cta_url=invite_url,
+            note="You must verify your email address before accepting this invitation.",
         ),
         text_body=(
             f"{ctx.user.full_name} invited you to join {ctx.organization.name} "
@@ -693,6 +773,42 @@ async def accept_invitation(
 
     inv.status = "accepted"
     inv.accepted_at = now
+    from app.modules.notifications.templates import render_email_html
+
+    dashboard_url = f"{settings.frontend_url}/dashboard"
+    await enqueue_and_send_email(
+        db,
+        recipient_email=auth.user.email,
+        subject=f"Welcome to {org.name} on Clausen",
+        template_key="welcome_org_member",
+        html_body=render_email_html(
+            title=f"Welcome to {org.name}",
+            badge_label="Workspace Active",
+            badge_tone="success",
+            greeting=f"Hi {auth.user.full_name},",
+            intro=(
+                f"You are now a member of {org.name} on Clausen. "
+                "Sign in anytime to access your assigned contracts and workflows."
+            ),
+            details=[
+                ("Workspace", org.name),
+                ("Email", auth.user.email),
+            ],
+            cta_label="Go to Dashboard",
+            cta_url=dashboard_url,
+            note=(
+                "Optional two-factor authentication (2FA) can be enabled "
+                "anytime in Profile & Settings."
+            ),
+        ),
+        text_body=(
+            f"Welcome to {org.name} on Clausen, {auth.user.full_name}!\n\n"
+            f"Open your dashboard:\n{dashboard_url}\n"
+        ),
+        organization_id=org.id,
+        aggregate_type="organization_membership",
+        aggregate_id=membership.id,
+    )
     await record_audit_log(
         db,
         action="organization.invitation.accepted",

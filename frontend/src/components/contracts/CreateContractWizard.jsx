@@ -272,7 +272,7 @@ export function CreateContractWizard({ open, onOpenChange }) {
       return;
     }
     if (!details.counterparty_id) {
-      notify({ title: "Select a counterparty organization", tone: "danger" });
+      notify({ title: "Select an external party organization", tone: "danger" });
       return;
     }
     setSubmitting(true);
@@ -362,7 +362,7 @@ export function CreateContractWizard({ open, onOpenChange }) {
         return;
       }
       if (!details.counterparty_id) {
-        notify({ title: "Select a counterparty organization", tone: "danger" });
+        notify({ title: "Select an external party organization", tone: "danger" });
         return;
       }
     }
@@ -569,7 +569,7 @@ export function CreateContractWizard({ open, onOpenChange }) {
             </FormField>
           </Col>
           <Col xs={24} md={12}>
-            <FormField label="Counterparty organization" htmlFor="wiz-cp" required>
+            <FormField label="External party organization" htmlFor="wiz-cp" required>
               <Space.Compact style={{ width: "100%" }}>
                 <Select
                   id="wiz-cp"
@@ -583,7 +583,7 @@ export function CreateContractWizard({ open, onOpenChange }) {
                     setShowNewContact(false);
                   }}
                   options={[
-                    { value: "", label: "Select counterparty..." },
+                    { value: "", label: "Select organization..." },
                     ...allOrgs
                       .filter((cp) => cp.organization_type !== "internal")
                       .map((cp) => ({ value: cp.id, label: cp.legal_name })),
@@ -719,7 +719,7 @@ export function CreateContractWizard({ open, onOpenChange }) {
                     marginBottom: 8,
                   }}
                 >
-                  <span style={{ fontWeight: 600, fontSize: 12 }}>Counterparty contact</span>
+                  <span style={{ fontWeight: 600, fontSize: 12 }}>External party contact</span>
                   <Button size="small" onClick={() => setShowNewContact((v) => !v)}>
                     {showNewContact ? "Cancel" : "Add Contact"}
                   </Button>
