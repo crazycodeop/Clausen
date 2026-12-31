@@ -52,6 +52,11 @@ class ContractComment(Base):
     anchor_text: Mapped[str | None] = mapped_column(Text, nullable=True)
     reactions: Mapped[dict] = mapped_column(JSONBType, nullable=False, default=dict)
     attachments: Mapped[list] = mapped_column(JSONBType, nullable=False, default=list)
+    pinned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    pinned_by_user_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    read_by: Mapped[dict] = mapped_column(JSONBType, nullable=False, default=dict)
     edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     status: Mapped[str] = mapped_column(String(32), nullable=False, default="open")
@@ -143,4 +148,39 @@ class ExternalCollaborationLink(Base):
     )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=lambda: datetime.now(UTC)
+    )
+
+
+class ContractNote(Base):
+    """Private per-user notes attached to a contract (visible only to the author)."""
+
+    __tablename__ = "contract_notes"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "id", name="uq_contract_notes_org_id"),
+        ForeignKeyConstraint(
+            ["organization_id", "contract_id"],
+            ["contracts.organization_id", "contracts.id"],
+            name="fk_cnote_contract_org",
+            ondelete="CASCADE",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid7)
+    organization_id: Mapped[UUID] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False
+    )
+    contract_id: Mapped[UUID] = mapped_column(nullable=False)
+    author_user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    title: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=lambda: datetime.now(UTC)
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(UTC),
+        onupdate=lambda: datetime.now(UTC),
     )

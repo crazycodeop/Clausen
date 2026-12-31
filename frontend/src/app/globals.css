@@ -619,6 +619,117 @@ a:hover {
   }
 }
 
+/* Grouped nav dropdown button */
+.cl-nav-dropdown-btn {
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+/* Dedicated Mobile Navigation & Responsive Foundation */
+.cl-mobile-bottom-nav {
+  display: none;
+}
+
+.cl-drawer-section-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--cl-text-muted);
+  margin: 0 0 8px 8px;
+}
+
+.cl-drawer-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--cl-text);
+  transition: background-color 120ms ease;
+}
+
+.cl-drawer-link:hover,
+.cl-drawer-link.is-active {
+  background: var(--cl-primary-subtle);
+  color: var(--cl-primary);
+}
+
+@media (max-width: 767px) {
+  .cl-desktop-nav {
+    display: none !important;
+  }
+
+  .cl-mobile-bottom-nav {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 90;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+    height: calc(58px + env(safe-area-inset-bottom, 0px));
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    background: var(--cl-surface);
+    border-top: 1px solid var(--cl-border);
+    box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.08);
+  }
+
+  .cl-mobile-tab {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-height: 44px;
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--cl-text-muted);
+    background: transparent;
+    border: none;
+    cursor: pointer;
+    font-family: inherit;
+  }
+
+  .cl-mobile-tab.is-active {
+    color: var(--cl-primary);
+    font-weight: 600;
+  }
+
+  .cl-shell {
+    padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+.cl-desktop-only {
+  display: inline-flex;
+}
+
+.cl-mobile-only {
+  display: none !important;
+}
+
+@media (max-width: 767px) {
+  .cl-desktop-only {
+    display: none !important;
+  }
+
+  .cl-mobile-only {
+    display: inline-flex !important;
+  }
+}
+
+html,
+body {
+  overflow-x: clip;
+}
+
 /* Refined scrollable segmented filter bar */
 .cl-segmented-scroll {
   overflow-x: auto;

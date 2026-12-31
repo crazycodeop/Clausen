@@ -2,9 +2,10 @@
 
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Button, Input, Modal, Segmented, Space, Spin } from "antd";
-import { ChevronDown, ChevronRight, Sparkles, X } from "lucide-react";
+import { Button, Input, Modal, Segmented, Select, Space, Spin } from "antd";
+import { ChevronDown, ChevronRight, Plus, Sparkles, X } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
+import { FormField } from "@/components/form-field";
 import { StatusBadge, StatusPill } from "@/components/status-badge";
 import { useToast } from "@/components/toast-provider";
 import { useAuth } from "@/context/AuthContext";
@@ -37,6 +38,45 @@ export function ContractRiskAndClauses({ contractId }) {
   const [expandedId, setExpandedId] = useState(null);
   const [dismissTarget, setDismissTarget] = useState(null);
   const [dismissReason, setDismissReason] = useState("");
+  const [addOpen, setAddOpen] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [newRisk, setNewRisk] = useState({
+    title: "",
+    category: "legal",
+    severity: "medium",
+    relevant_clause: "",
+    explanation: "",
+    suggested_action: "",
+  });
+
+  async function handleAddManualRisk() {
+    if (!newRisk.title.trim() || !newRisk.explanation.trim()) return;
+    setAdding(true);
+    try {
+      await apiRequest(`/contracts/${contractId}/risk-findings`, {
+        method: "POST",
+        body: JSON.stringify(newRisk),
+      });
+      setAddOpen(false);
+      setNewRisk({
+        title: "",
+        category: "legal",
+        severity: "medium",
+        relevant_clause: "",
+        explanation: "",
+        suggested_action: "",
+      });
+      queryClient.invalidateQueries({
+        queryKey: ["contract-risks", activeOrganizationId, contractId],
+      });
+      queryClient.invalidateQueries({ queryKey: ["risk-compliance"] });
+      notify({ title: "Risk added", tone: "success" });
+    } catch (err) {
+      notify({ title: "Could not add risk", description: err.message, tone: "danger" });
+    } finally {
+      setAdding(false);
+    }
+  }
 
   const riskQuery = useQuery({
     queryKey: ["contract-risks", activeOrganizationId, contractId],
@@ -119,15 +159,20 @@ export function ContractRiskAndClauses({ contractId }) {
           ]}
         />
         {section === "risks" ? (
-          <Button
-            type="primary"
-            size="small"
-            icon={<Sparkles size={13} />}
-            loading={runningRisk}
-            onClick={runRisk}
-          >
-            Run Risk Assessment
-          </Button>
+          <Space size={8} wrap>
+            <Button size="small" icon={<Plus size={13} />} onClick={() => setAddOpen(true)}>
+              Add Risk
+            </Button>
+            <Button
+              type="primary"
+              size="small"
+              icon={<Sparkles size={13} />}
+              loading={runningRisk}
+              onClick={runRisk}
+            >
+              Run Risk Assessment
+            </Button>
+          </Space>
         ) : (
           <Button
             type="primary"
@@ -227,7 +272,11 @@ export function ContractRiskAndClauses({ contractId }) {
                           </div>
                           <div style={{ fontSize: 12, color: "var(--cl-text-muted)", marginTop: 2 }}>
                             {f.category}
-                            {f.confidence === "low" ? " · low certainty" : ""}
+                            {f.confidence === "manual"
+                              ? " · manual"
+                              : f.confidence === "low"
+                                ? " · low certainty"
+                                : ""}
                           </div>
                         </div>
                       </div>
@@ -371,6 +420,86 @@ export function ContractRiskAndClauses({ contractId }) {
           )}
         </div>
       )}
+
+      <Modal
+        open={addOpen}
+        onCancel={() => setAddOpen(false)}
+        title="Add Manual Risk Finding"
+        closeIcon={<X size={16} />}
+        onOk={handleAddManualRisk}
+        okText="Add Risk"
+        confirmLoading={adding}
+        okButtonProps={{ disabled: !newRisk.title.trim() || !newRisk.explanation.trim() }}
+      >
+        <div style={{ display: "flex", flexDirection: "column", gap: 12, paddingTop: 4 }}>
+          <FormField label="Risk Title" htmlFor="mr-title" required>
+            <Input
+              id="mr-title"
+              value={newRisk.title}
+              onChange={(e) => setNewRisk((r) => ({ ...r, title: e.target.value }))}
+              placeholder="e.g. Uncapped Indemnification"
+            />
+          </FormField>
+          <div className="cl-two-col">
+            <FormField label="Category" htmlFor="mr-cat">
+              <Select
+                id="mr-cat"
+                style={{ width: "100%" }}
+                value={newRisk.category}
+                onChange={(v) => setNewRisk((r) => ({ ...r, category: v }))}
+                options={[
+                  { value: "financial", label: "Financial" },
+                  { value: "legal", label: "Legal" },
+                  { value: "operational", label: "Operational" },
+                  { value: "confidentiality", label: "Confidentiality / Privacy" },
+                  { value: "termination", label: "Termination" },
+                  { value: "compliance", label: "Regulatory / Compliance" },
+                  { value: "one_sided", label: "Commercial / One-sided" },
+                ]}
+              />
+            </FormField>
+            <FormField label="Severity" htmlFor="mr-sev">
+              <Select
+                id="mr-sev"
+                style={{ width: "100%" }}
+                value={newRisk.severity}
+                onChange={(v) => setNewRisk((r) => ({ ...r, severity: v }))}
+                options={[
+                  { value: "critical", label: "Critical" },
+                  { value: "high", label: "High" },
+                  { value: "medium", label: "Medium" },
+                  { value: "low", label: "Low" },
+                  { value: "informational", label: "Informational" },
+                ]}
+              />
+            </FormField>
+          </div>
+          <FormField label="Clause Reference (optional)" htmlFor="mr-clause">
+            <Input
+              id="mr-clause"
+              value={newRisk.relevant_clause}
+              onChange={(e) => setNewRisk((r) => ({ ...r, relevant_clause: e.target.value }))}
+              placeholder="e.g. Section 8.2"
+            />
+          </FormField>
+          <FormField label="Explanation" htmlFor="mr-exp" required>
+            <Input.TextArea
+              id="mr-exp"
+              rows={3}
+              value={newRisk.explanation}
+              onChange={(e) => setNewRisk((r) => ({ ...r, explanation: e.target.value }))}
+            />
+          </FormField>
+          <FormField label="Suggested Mitigation (optional)" htmlFor="mr-act">
+            <Input.TextArea
+              id="mr-act"
+              rows={2}
+              value={newRisk.suggested_action}
+              onChange={(e) => setNewRisk((r) => ({ ...r, suggested_action: e.target.value }))}
+            />
+          </FormField>
+        </div>
+      </Modal>
 
       <Modal
         open={Boolean(dismissTarget)}

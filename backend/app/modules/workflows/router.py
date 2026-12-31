@@ -104,14 +104,6 @@ async def cancel_workflow_instance(
     return await wf_service.cancel_workflow_instance(db, ctx=ctx, instance_id=instance_id)
 
 
-@router.get("/todo")
-async def get_todo_queue(
-    ctx: TenantContext = Depends(require_permission("contracts:contract:read")),
-    db: AsyncSession = Depends(get_db),
-) -> dict:
-    return await wf_service.get_todo_queue(db, ctx=ctx)
-
-
 @router.get("/approvals/inbox")
 async def get_approvals_inbox(
     ctx: TenantContext = Depends(require_permission("workflows:approval:decide")),

@@ -273,11 +273,8 @@ export default function DashboardPage() {
               <h2 className="cl-panel-title">Assigned to you</h2>
               <span className="cl-count-pill">{pendingItems.length}</span>
             </div>
-            <Link href="/approvals" style={{ fontSize: 12.5, fontWeight: 500 }}>
-              View all
-            </Link>
           </div>
-          {pendingItems.slice(0, 5).map((item) => (
+          {pendingItems.map((item) => (
             <div key={item.decision_id} className="cl-list-row">
               <div style={{ minWidth: 0 }}>
                 <Link

@@ -705,6 +705,80 @@ async def run_risk_assessment(
     return {"id": str(assessment.id), "overall_risk_level": overall, "summary": summary}
 
 
+class ManualRiskFindingCreate(BaseModel):
+    title: str = Field(min_length=2, max_length=255)
+    category: str = Field(default="legal", max_length=64)
+    severity: str = Field(default="medium", pattern="^(critical|high|medium|low|informational)$")
+    explanation: str = Field(min_length=2)
+    relevant_clause: str | None = None
+    suggested_action: str | None = None
+
+
+@router.post("/contracts/{contract_id}/risk-findings", status_code=status.HTTP_201_CREATED)
+async def create_manual_risk_finding(
+    contract_id: UUID,
+    payload: ManualRiskFindingCreate,
+    ctx: TenantContext = Depends(require_permission("contracts:contract:read")),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """Create a manually identified risk finding (distinguished from AI-identified risks)."""
+    contract = await _ensure_contract_read(db, ctx, contract_id)
+    main_doc, main_ver = await _get_contract_main_doc(db, ctx.organization_id, contract)
+
+    latest = (
+        await db.execute(
+            select(ContractRiskAssessment)
+            .where(
+                ContractRiskAssessment.organization_id == ctx.organization_id,
+                ContractRiskAssessment.contract_id == contract.id,
+            )
+            .order_by(ContractRiskAssessment.created_at.desc())
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    if not latest:
+        latest = ContractRiskAssessment(
+            organization_id=ctx.organization_id,
+            contract_id=contract.id,
+            document_version_id=main_ver.id if main_ver else None,
+            overall_risk_level=payload.severity,
+            summary="Manual risk register created for this contract.",
+            model_used="manual",
+            created_by_user_id=ctx.user_id,
+        )
+        db.add(latest)
+        await db.flush()
+
+    f = ContractRiskFinding(
+        organization_id=ctx.organization_id,
+        assessment_id=latest.id,
+        contract_id=contract.id,
+        title=payload.title.strip()[:255],
+        category=payload.category.strip()[:64],
+        severity=payload.severity,
+        explanation=payload.explanation.strip(),
+        relevant_clause=(payload.relevant_clause or "").strip() or None,
+        source_document_name=main_doc.title if main_doc else contract.title,
+        source_version_number=main_ver.version_number if main_ver else None,
+        suggested_action=(payload.suggested_action or "").strip() or None,
+        confidence="manual",
+        status="open",
+    )
+    db.add(f)
+    await db.flush()
+    await record_audit_log(
+        db,
+        action="risk_finding.manual_created",
+        resource_type="risk_finding",
+        resource_id=f.id,
+        organization_id=ctx.organization_id,
+        actor_user_id=ctx.user_id,
+        after_state={"title": f.title, "severity": f.severity, "category": f.category},
+    )
+    await db.commit()
+    return {"id": str(f.id), "title": f.title, "severity": f.severity, "confidence": "manual"}
+
+
 @router.patch("/contracts/{contract_id}/risk-findings/{finding_id}")
 async def update_risk_finding(
     contract_id: UUID,
@@ -989,3 +1063,253 @@ async def decide_redline_change(
     )
     await db.commit()
     return {"id": str(ch.id), "decision": ch.decision}
+
+
+# ---------------------------------------------------------------------------
+# Organisation-Wide Aggregations (Risk & Compliance + Redline Reviews Queue)
+# ---------------------------------------------------------------------------
+@router.get("/risk-compliance")
+async def list_org_risk_compliance(
+    severity: str | None = None,
+    category: str | None = None,
+    status_filter: str | None = None,
+    contract_id: UUID | None = None,
+    q: str | None = None,
+    ctx: TenantContext = Depends(require_permission("contracts:contract:read")),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """Organisation-wide Risk & Compliance portfolio across all accessible contracts."""
+    stmt = (
+        select(ContractRiskFinding, Contract.contract_number, Contract.title)
+        .join(
+            Contract,
+            (Contract.id == ContractRiskFinding.contract_id)
+            & (Contract.organization_id == ContractRiskFinding.organization_id),
+        )
+        .where(
+            ContractRiskFinding.organization_id == ctx.organization_id,
+            Contract.deleted_at.is_(None),
+        )
+    )
+    if not await _is_drafter_user(db, ctx):
+        assigned = await _get_assigned_contract_ids(db, ctx)
+        if not assigned:
+            return {
+                "summary": {
+                    "total": 0,
+                    "critical_high": 0,
+                    "open": 0,
+                    "acknowledged": 0,
+                    "resolved": 0,
+                    "dismissed": 0,
+                    "contracts_affected": 0,
+                },
+                "items": [],
+            }
+        stmt = stmt.where(Contract.id.in_(assigned))
+
+    all_rows = (
+        await db.execute(stmt.order_by(ContractRiskFinding.created_at.desc()))
+    ).all()
+
+    total = len(all_rows)
+    critical_high = sum(
+        1 for f, _, _ in all_rows if f.severity in ("critical", "high") and f.status != "resolved"
+    )
+    open_cnt = sum(1 for f, _, _ in all_rows if f.status == "open")
+    ack_cnt = sum(1 for f, _, _ in all_rows if f.status == "acknowledged")
+    res_cnt = sum(1 for f, _, _ in all_rows if f.status == "resolved")
+    dis_cnt = sum(1 for f, _, _ in all_rows if f.status == "dismissed")
+    contracts_affected = len({f.contract_id for f, _, _ in all_rows if f.status == "open"})
+
+    filtered = []
+    q_low = (q or "").strip().lower()
+    for f, cnum, ctitle in all_rows:
+        if severity and f.severity != severity:
+            continue
+        if category and f.category != category:
+            continue
+        if status_filter and f.status != status_filter:
+            continue
+        if contract_id and f.contract_id != contract_id:
+            continue
+        if q_low and not (
+            q_low in (f.title or "").lower()
+            or q_low in (f.explanation or "").lower()
+            or q_low in (cnum or "").lower()
+            or q_low in (ctitle or "").lower()
+        ):
+            continue
+        filtered.append(
+            {
+                "id": str(f.id),
+                "contract_id": str(f.contract_id),
+                "contract_number": cnum,
+                "contract_title": ctitle,
+                "title": f.title,
+                "category": f.category,
+                "severity": f.severity,
+                "explanation": f.explanation,
+                "relevant_clause": f.relevant_clause,
+                "source_document_name": f.source_document_name,
+                "source_version_number": f.source_version_number,
+                "suggested_action": f.suggested_action,
+                "confidence": f.confidence,
+                "status": f.status,
+                "dismiss_reason": f.dismiss_reason,
+                "created_at": f.created_at.isoformat(),
+            }
+        )
+
+    return {
+        "summary": {
+            "total": total,
+            "critical_high": critical_high,
+            "open": open_cnt,
+            "acknowledged": ack_cnt,
+            "resolved": res_cnt,
+            "dismissed": dis_cnt,
+            "contracts_affected": contracts_affected,
+        },
+        "items": filtered,
+    }
+
+
+@router.get("/redline-reviews")
+async def list_org_redline_reviews(
+    status_filter: str | None = None,
+    q: str | None = None,
+    ctx: TenantContext = Depends(require_permission("contracts:contract:read")),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """Organisation-wide Redline Reviews queue across all accessible contracts."""
+    stmt = (
+        select(RedlineReview, Contract.contract_number, Contract.title)
+        .join(
+            Contract,
+            (Contract.id == RedlineReview.contract_id)
+            & (Contract.organization_id == RedlineReview.organization_id),
+        )
+        .where(
+            RedlineReview.organization_id == ctx.organization_id,
+            Contract.deleted_at.is_(None),
+        )
+    )
+    if not await _is_drafter_user(db, ctx):
+        assigned = await _get_assigned_contract_ids(db, ctx)
+        if not assigned:
+            return {"summary": {"total": 0, "in_review": 0, "completed": 0}, "items": []}
+        stmt = stmt.where(Contract.id.in_(assigned))
+
+    rows = (await db.execute(stmt.order_by(RedlineReview.created_at.desc()))).all()
+    q_low = (q or "").strip().lower()
+    items = []
+    for r, cnum, ctitle in rows:
+        if status_filter and r.status != status_filter:
+            continue
+        if q_low and not (
+            q_low in (r.title or "").lower()
+            or q_low in (r.revised_filename or "").lower()
+            or q_low in (cnum or "").lower()
+            or q_low in (ctitle or "").lower()
+        ):
+            continue
+        items.append(
+            {
+                "id": str(r.id),
+                "contract_id": str(r.contract_id),
+                "contract_number": cnum,
+                "contract_title": ctitle,
+                "title": r.title,
+                "baseline_version_number": r.baseline_version_number,
+                "revised_filename": r.revised_filename,
+                "summary": r.summary,
+                "status": r.status,
+                "additions_count": r.additions_count,
+                "deletions_count": r.deletions_count,
+                "modifications_count": r.modifications_count,
+                "created_at": r.created_at.isoformat(),
+            }
+        )
+    return {
+        "summary": {
+            "total": len(rows),
+            "in_review": sum(1 for r, _, _ in rows if r.status == "in_review"),
+            "completed": sum(1 for r, _, _ in rows if r.status == "completed"),
+        },
+        "items": items,
+    }
+
+
+@router.get("/redline-reviews/{review_id}")
+async def get_redline_review_detail(
+    review_id: UUID,
+    ctx: TenantContext = Depends(require_permission("contracts:contract:read")),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """Dedicated workspace endpoint for a single Redline Review."""
+    row = (
+        await db.execute(
+            select(RedlineReview, Contract.contract_number, Contract.title)
+            .join(
+                Contract,
+                (Contract.id == RedlineReview.contract_id)
+                & (Contract.organization_id == RedlineReview.organization_id),
+            )
+            .where(
+                RedlineReview.id == review_id,
+                RedlineReview.organization_id == ctx.organization_id,
+                Contract.deleted_at.is_(None),
+            )
+        )
+    ).first()
+    if not row:
+        raise NotFoundError("Redline review not found.")
+    r, cnum, ctitle = row
+    await _ensure_contract_read(db, ctx, r.contract_id)
+
+    changes = (
+        (
+            await db.execute(
+                select(RedlineChange)
+                .where(
+                    RedlineChange.organization_id == ctx.organization_id,
+                    RedlineChange.review_id == r.id,
+                )
+                .order_by(RedlineChange.created_at.asc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return {
+        "id": str(r.id),
+        "contract_id": str(r.contract_id),
+        "contract_number": cnum,
+        "contract_title": ctitle,
+        "title": r.title,
+        "baseline_version_number": r.baseline_version_number,
+        "revised_filename": r.revised_filename,
+        "summary": r.summary,
+        "status": r.status,
+        "additions_count": r.additions_count,
+        "deletions_count": r.deletions_count,
+        "modifications_count": r.modifications_count,
+        "created_at": r.created_at.isoformat(),
+        "changes": [
+            {
+                "id": str(ch.id),
+                "change_type": ch.change_type,
+                "category": ch.category,
+                "significance": ch.significance,
+                "location_label": ch.location_label,
+                "original_text": ch.original_text,
+                "proposed_text": ch.proposed_text,
+                "ai_explanation": ch.ai_explanation,
+                "decision": ch.decision,
+                "reviewer_comment": ch.reviewer_comment,
+            }
+            for ch in changes
+        ],
+    }
+

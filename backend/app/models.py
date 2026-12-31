@@ -27,6 +27,7 @@ from app.modules.auth.models import (  # noqa: F401
 from app.modules.collaboration.models import (  # noqa: F401
     ActionItem,
     ContractComment,
+    ContractNote,
     ExternalCollaborationLink,
 )
 from app.modules.contracts.models import (  # noqa: F401

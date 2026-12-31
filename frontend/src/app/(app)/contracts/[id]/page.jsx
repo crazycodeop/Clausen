@@ -8,16 +8,20 @@ import {
   Breadcrumb,
   Button,
   Card,
+  Drawer,
+  Dropdown,
   Input,
   Modal,
+  Pagination,
   Segmented,
+  Select,
   Space,
   Spin,
-  Table,
   Upload,
 } from "antd";
 import {
   Check,
+  ChevronDown,
   Download,
   Eye,
   FilePlus2,
@@ -27,20 +31,19 @@ import {
   Pencil,
   PenLine,
   Play,
-  Plus,
   RefreshCw,
   RotateCcw,
   Send,
+  Sparkles,
   Upload as UploadIcon,
   X,
 } from "lucide-react";
 import { ContractAiAssistant } from "@/components/contracts/ContractAiAssistant";
 import { ContractDiscussion } from "@/components/contracts/ContractDiscussion";
+import { ContractNotes } from "@/components/contracts/ContractNotes";
 import { ContractObligations } from "@/components/contracts/ContractObligations";
-import {
-  ContractRedlineReview,
-  ContractRelationships,
-} from "@/components/contracts/ContractRedlineAndLinks";
+import { ContractOverviewPanel } from "@/components/contracts/ContractOverviewPanel";
+import { ContractRedlineReview } from "@/components/contracts/ContractRedlineAndLinks";
 import { ContractRiskAndClauses } from "@/components/contracts/ContractRiskAndClauses";
 import { DocumentVersionHistory } from "@/components/contracts/DocumentVersionHistory";
 import { EditContractModal } from "@/components/contracts/EditContractModal";
@@ -62,8 +65,10 @@ export default function ContractDetailPage({ params }) {
   const isDrafter = isOwner || hasPermission("contracts:contract:write");
 
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [viewMode, setViewMode] = useState("workspace"); // "workspace" | "logs"
+  const [viewMode, setViewMode] = useState("overview"); // "overview" | "workspace" | "collaboration" | "logs"
+  const [aiDrawerOpen, setAiDrawerOpen] = useState(false);
   const [logFilter, setLogFilter] = useState("all"); // "all" | "approvals" | "versions" | "signing"
+  const [logPage, setLogPage] = useState(1);
   const [previewDoc, setPreviewDoc] = useState(null);
   const [previewUrl, setPreviewUrl] = useState(null);
 
@@ -80,8 +85,6 @@ export default function ContractDetailPage({ params }) {
   const [decisionRemarks, setDecisionRemarks] = useState("");
   const [deciding, setDeciding] = useState(false);
 
-  const [taskTitle, setTaskTitle] = useState("");
-  const [taskDue, setTaskDue] = useState("");
   const [renotifyingId, setRenotifyingId] = useState(null);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
 
@@ -110,12 +113,6 @@ export default function ContractDetailPage({ params }) {
     queryFn: () => apiRequest(`/contracts/${id}/timeline`),
     enabled: isAuthenticated && Boolean(activeOrganizationId),
     refetchOnWindowFocus: true,
-  });
-
-  const tasksQuery = useQuery({
-    queryKey: ["contract-tasks", activeOrganizationId, id],
-    queryFn: () => apiRequest(`/contracts/${id}/action-items`),
-    enabled: isAuthenticated && Boolean(activeOrganizationId),
   });
 
   const sigRequestsQuery = useQuery({
@@ -495,26 +492,6 @@ export default function ContractDetailPage({ params }) {
     }
   }
 
-  async function handleAddTask(e) {
-    e.preventDefault();
-    if (!taskTitle.trim()) return;
-    try {
-      await apiRequest(`/contracts/${id}/action-items`, {
-        method: "POST",
-        body: JSON.stringify({
-          title: taskTitle.trim(),
-          due_date: taskDue ? `${taskDue}T17:00:00Z` : null,
-        }),
-      });
-      setTaskTitle("");
-      setTaskDue("");
-      queryClient.invalidateQueries({ queryKey: ["contract-tasks", activeOrganizationId, id] });
-      notify({ title: "Task created", tone: "success" });
-    } catch (err) {
-      notify({ title: "Could not create task", description: err.message, tone: "danger" });
-    }
-  }
-
   if (contractQuery.isLoading) {
     return (
       <div style={{ padding: 64, textAlign: "center" }}>
@@ -538,170 +515,6 @@ export default function ContractDetailPage({ params }) {
   const latestMain =
     editableDocs.find((d) => d.id === contract.primary_document_id) || editableDocs[0];
   const latestStamp = stampDocs[0] || null;
-
-  const logColumns = [
-    {
-      key: "activity",
-      title: "Activity",
-      render: (_, ev) => {
-        const detail = formatActivityDetail(ev);
-        return (
-          <div>
-            <div style={{ fontWeight: 500, color: "var(--cl-text)" }}>
-              {formatActivityLabel(ev.action)}
-            </div>
-            {detail ? (
-              <div style={{ fontSize: 12, color: "var(--cl-text-muted)" }}>{detail}</div>
-            ) : null}
-          </div>
-        );
-      },
-    },
-    {
-      key: "user",
-      title: "User",
-      render: (_, ev) => (
-        <div>
-          <div style={{ color: "var(--cl-text)" }}>{ev.actor_name || "System"}</div>
-          {ev.actor_email ? (
-            <div style={{ fontSize: 12, color: "var(--cl-text-muted)" }}>
-              {ev.actor_email}
-            </div>
-          ) : null}
-        </div>
-      ),
-    },
-    {
-      key: "status",
-      title: "Status",
-      render: (_, ev) => {
-        const matchingApproval =
-          ev.resource_type === "approval_request"
-            ? approvals.find((r) => r.id === ev.resource_id)
-            : null;
-        const raw =
-          ev.action === "approval.requested" && matchingApproval?.status === "pending"
-            ? "Pending"
-            : ev.after_state?.request_status ||
-              ev.after_state?.status ||
-              "Recorded";
-        const label =
-          typeof raw === "string" && raw.length > 0
-            ? raw.charAt(0).toUpperCase() + raw.slice(1)
-            : raw;
-        const tone =
-          raw === "approved" || raw === "completed"
-            ? "success"
-            : raw === "Pending" || raw === "pending"
-              ? "warning"
-              : raw === "rejected"
-                ? "danger"
-                : "neutral";
-        return <StatusBadge tone={tone}>{label}</StatusBadge>;
-      },
-    },
-    {
-      key: "created_at",
-      dataIndex: "created_at",
-      title: "Timestamp",
-      className: "font-mono-meta",
-      render: (_, ev) => (
-        <span style={{ color: "var(--cl-text-muted)", whiteSpace: "nowrap" }}>
-          {ev.created_at ? new Date(ev.created_at).toLocaleString() : "—"}
-        </span>
-      ),
-    },
-    {
-      key: "row_action",
-      title: "Action",
-      align: "right",
-      render: (_, ev) => {
-        const matchingApproval =
-          ev.resource_type === "approval_request"
-            ? approvals.find((r) => r.id === ev.resource_id)
-            : null;
-        const canRenotifyApproval =
-          ev.action === "approval.requested" &&
-          matchingApproval?.status === "pending" &&
-          hasPermission("contracts:contract:write");
-        const canRemindSig =
-          ev.action === "signature.request.sent" &&
-          ev.resource_id &&
-          hasPermission("signatures:signature:send");
-
-        if (canRenotifyApproval) {
-          return (
-            <Button
-              size="small"
-              icon={<Send size={12} />}
-              loading={renotifyingId === ev.id}
-              onClick={async () => {
-                setRenotifyingId(ev.id);
-                try {
-                  const res = await apiRequest(`/approvals/${ev.resource_id}/renotify`, {
-                    method: "POST",
-                  });
-                  queryClient.invalidateQueries({
-                    queryKey: ["contract-timeline", activeOrganizationId, id],
-                  });
-                  notify({
-                    title: `Renotified ${res.count} pending assignee(s)`,
-                    tone: "success",
-                  });
-                } catch (err) {
-                  notify({
-                    title: "Renotify failed",
-                    description: err.message,
-                    tone: "danger",
-                  });
-                } finally {
-                  setRenotifyingId(null);
-                }
-              }}
-            >
-              Renotify
-            </Button>
-          );
-        }
-        if (canRemindSig) {
-          return (
-            <Button
-              size="small"
-              icon={<Send size={12} />}
-              loading={renotifyingId === ev.id}
-              onClick={async () => {
-                setRenotifyingId(ev.id);
-                try {
-                  const res = await apiRequest(
-                    `/signatures/requests/${ev.resource_id}/remind`,
-                    { method: "POST" }
-                  );
-                  queryClient.invalidateQueries({
-                    queryKey: ["contract-timeline", activeOrganizationId, id],
-                  });
-                  notify({
-                    title: `Reminded ${res.count} pending signer(s)`,
-                    tone: "success",
-                  });
-                } catch (err) {
-                  notify({
-                    title: "Reminder failed",
-                    description: err.message,
-                    tone: "danger",
-                  });
-                } finally {
-                  setRenotifyingId(null);
-                }
-              }}
-            >
-              Remind
-            </Button>
-          );
-        }
-        return <span style={{ color: "var(--cl-text-muted)" }}>—</span>;
-      },
-    },
-  ];
 
   return (
     <div>
@@ -735,22 +548,78 @@ export default function ContractDetailPage({ params }) {
               },
             ]}
           />
-          <div style={{ overflowX: "auto", maxWidth: "100%" }}>
-            <Segmented
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            {/* Desktop: 4 clean primary tabs + Intelligence dropdown */}
+            <div className="cl-desktop-only" style={{ alignItems: "center", gap: 8 }}>
+              <Segmented
+                value={
+                  ["overview", "workspace", "collaboration", "notes", "logs"].includes(viewMode)
+                    ? viewMode
+                    : ""
+                }
+                onChange={setViewMode}
+                options={[
+                  { label: "Overview", value: "overview" },
+                  { label: "Document", value: "workspace" },
+                  { label: "Collaboration", value: "collaboration" },
+                  { label: "Notes", value: "notes" },
+                  { label: "Activity", value: "logs" },
+                ]}
+              />
+              <Dropdown
+                trigger={["click"]}
+                menu={{
+                  onClick: ({ key }) => setViewMode(key),
+                  items: [
+                    { key: "obligations", label: "Obligations" },
+                    { key: "risk", label: "Risk & Clauses" },
+                    { key: "redline", label: "Redline Review" },
+                  ],
+                }}
+              >
+                <Button
+                  type={
+                    ["obligations", "risk", "redline"].includes(viewMode)
+                      ? "primary"
+                      : "default"
+                  }
+                  icon={<ChevronDown size={13} />}
+                  iconPlacement="end"
+                >
+                  {viewMode === "obligations"
+                    ? "Obligations"
+                    : viewMode === "risk"
+                      ? "Risk & Clauses"
+                      : viewMode === "redline"
+                        ? "Redline Review"
+                        : "Workspaces"}
+                </Button>
+              </Dropdown>
+            </div>
+            {/* Mobile: clean section picker (no squished horizontal tabs) */}
+            <Select
+              className="cl-mobile-only"
+              style={{ minWidth: 165 }}
               value={viewMode}
               onChange={setViewMode}
               options={[
-                { label: "Document", value: "workspace" },
-                { label: "AI Assistant", value: "ai" },
-                { label: "Discussion", value: "discussion" },
-                { label: "Obligations", value: "obligations" },
-                { label: "Risk & Clauses", value: "risk" },
-                { label: "Redline", value: "redline" },
-                { label: "Related", value: "related" },
-                { label: "Parties", value: "parties" },
-                { label: "Activity", value: "logs" },
+                { value: "overview", label: "Overview" },
+                { value: "workspace", label: "Document" },
+                { value: "collaboration", label: "Collaboration" },
+                { value: "notes", label: "Notes" },
+                { value: "obligations", label: "Obligations" },
+                { value: "risk", label: "Risk & Clauses" },
+                { value: "redline", label: "Redline Review" },
+                { value: "logs", label: "Activity" },
               ]}
             />
+            <Button
+              type="primary"
+              icon={<Sparkles size={14} />}
+              onClick={() => setAiDrawerOpen(true)}
+            >
+              AI Assistant
+            </Button>
           </div>
         </div>
 
@@ -971,7 +840,14 @@ export default function ContractDetailPage({ params }) {
         ) : null}
 
         <div style={{ minWidth: 0, display: "flex", flexDirection: "column", gap: 16 }}>
-          {viewMode === "parties" ? (
+          {viewMode === "overview" ? (
+            <ContractOverviewPanel
+              contract={contract}
+              canWrite={isDrafter}
+              onNavigate={setViewMode}
+              onOpenAi={() => setAiDrawerOpen(true)}
+            />
+          ) : viewMode === "parties" ? (
             (() => {
               const allContacts = contract.contacts || [];
               const internalContacts = allContacts.filter(
@@ -1165,59 +1041,261 @@ export default function ContractDetailPage({ params }) {
                 </>
               );
             })()
-          ) : viewMode === "ai" ? (
-            <ContractAiAssistant
-              contractId={id}
-              contractTitle={contract.title}
-              documents={allDocs}
-              onOpenCitation={(cit) => {
-                const targetDoc = allDocs.find((d) => d.id === cit.document_id);
-                if (targetDoc) {
-                  setViewMode("workspace");
-                  openPreview(
-                    targetDoc,
-                    cit.version_id ? { id: cit.version_id, version_number: cit.version_number } : null
-                  );
-                }
-              }}
-            />
-          ) : viewMode === "discussion" ? (
+          ) : viewMode === "collaboration" ? (
             <ContractDiscussion contractId={id} documents={allDocs} />
+          ) : viewMode === "notes" ? (
+            <ContractNotes contractId={id} />
           ) : viewMode === "obligations" ? (
             <ContractObligations contractId={id} canWrite={isDrafter} />
           ) : viewMode === "risk" ? (
             <ContractRiskAndClauses contractId={id} />
           ) : viewMode === "redline" ? (
             <ContractRedlineReview contractId={id} />
-          ) : viewMode === "related" ? (
-            <ContractRelationships contractId={id} canWrite={isDrafter} />
           ) : viewMode === "logs" ? (
-            <Card
-              title="Review, Approval and Activity Logs"
-              extra={
-                <Segmented
-                  size="small"
-                  value={logFilter}
-                  onChange={setLogFilter}
-                  options={[
-                    { label: "All", value: "all" },
-                    { label: "Approvals", value: "approvals" },
-                    { label: "Versions", value: "versions" },
-                    { label: "Signing", value: "signing" },
-                  ]}
-                />
-              }
-              styles={{ body: { padding: 0 } }}
-            >
-              <Table
-                columns={logColumns}
-                dataSource={filteredLogs}
-                rowKey="id"
-                size="middle"
-                pagination={{ pageSize: 20, hideOnSinglePage: true }}
-                scroll={{ x: "max-content" }}
-              />
-            </Card>
+            (() => {
+              const pageSize = 20;
+              const pageItems = filteredLogs.slice(
+                (logPage - 1) * pageSize,
+                logPage * pageSize
+              );
+              return (
+                <div className="cl-panel">
+                  <div
+                    className="cl-panel-header"
+                    style={{ flexWrap: "wrap", gap: 10 }}
+                  >
+                    <h2 className="cl-panel-title">
+                      Review, Approval and Activity Logs
+                    </h2>
+                    <Segmented
+                      size="small"
+                      value={logFilter}
+                      onChange={(val) => {
+                        setLogFilter(val);
+                        setLogPage(1);
+                      }}
+                      options={[
+                        { label: "All", value: "all" },
+                        { label: "Approvals", value: "approvals" },
+                        { label: "Versions", value: "versions" },
+                        { label: "Signing", value: "signing" },
+                      ]}
+                    />
+                  </div>
+                  {pageItems.length === 0 ? (
+                    <div
+                      className="cl-panel-body"
+                      style={{
+                        fontSize: 13,
+                        color: "var(--cl-text-muted)",
+                        textAlign: "center",
+                        padding: "28px 16px",
+                      }}
+                    >
+                      No activity recorded for this filter.
+                    </div>
+                  ) : (
+                    pageItems.map((ev) => {
+                      const detail = formatActivityDetail(ev);
+                      const matchingApproval =
+                        ev.resource_type === "approval_request"
+                          ? approvals.find((r) => r.id === ev.resource_id)
+                          : null;
+                      const raw =
+                        ev.action === "approval.requested" &&
+                        matchingApproval?.status === "pending"
+                          ? "Pending"
+                          : ev.after_state?.request_status ||
+                            ev.after_state?.status ||
+                            "Recorded";
+                      const label =
+                        typeof raw === "string" && raw.length > 0
+                          ? raw.charAt(0).toUpperCase() + raw.slice(1)
+                          : raw;
+                      const tone =
+                        raw === "approved" || raw === "completed"
+                          ? "success"
+                          : raw === "Pending" || raw === "pending"
+                            ? "warning"
+                            : raw === "rejected"
+                              ? "danger"
+                              : "neutral";
+                      const canRenotifyApproval =
+                        ev.action === "approval.requested" &&
+                        matchingApproval?.status === "pending" &&
+                        hasPermission("contracts:contract:write");
+                      const canRemindSig =
+                        ev.action === "signature.request.sent" &&
+                        ev.resource_id &&
+                        hasPermission("signatures:signature:send");
+
+                      return (
+                        <div
+                          key={ev.id}
+                          className="cl-list-row"
+                          style={{
+                            display: "flex",
+                            justifyContent: "space-between",
+                            alignItems: "flex-start",
+                            gap: 12,
+                            flexWrap: "wrap",
+                          }}
+                        >
+                          <div style={{ minWidth: 0, flex: "1 1 260px" }}>
+                            <div
+                              style={{
+                                fontWeight: 500,
+                                fontSize: 13.5,
+                                color: "var(--cl-text)",
+                                overflowWrap: "anywhere",
+                              }}
+                            >
+                              {formatActivityLabel(ev.action)}
+                            </div>
+                            {detail ? (
+                              <div
+                                style={{
+                                  fontSize: 12.5,
+                                  color: "var(--cl-text-secondary)",
+                                  marginTop: 2,
+                                  overflowWrap: "anywhere",
+                                }}
+                              >
+                                {detail}
+                              </div>
+                            ) : null}
+                            <div
+                              style={{
+                                display: "flex",
+                                flexWrap: "wrap",
+                                alignItems: "center",
+                                gap: "2px 8px",
+                                fontSize: 12,
+                                color: "var(--cl-text-muted)",
+                                marginTop: 4,
+                                overflowWrap: "anywhere",
+                              }}
+                            >
+                              <span style={{ color: "var(--cl-text-secondary)" }}>
+                                {ev.actor_name || "System"}
+                              </span>
+                              {ev.actor_email ? <span>{ev.actor_email}</span> : null}
+                              <span className="font-mono-meta">
+                                {ev.created_at
+                                  ? new Date(ev.created_at).toLocaleString()
+                                  : "—"}
+                              </span>
+                            </div>
+                          </div>
+                          <div
+                            style={{
+                              display: "flex",
+                              alignItems: "center",
+                              gap: 8,
+                              flexShrink: 0,
+                            }}
+                          >
+                            <StatusBadge tone={tone}>{label}</StatusBadge>
+                            {canRenotifyApproval ? (
+                              <Button
+                                size="small"
+                                icon={<Send size={12} />}
+                                loading={renotifyingId === ev.id}
+                                onClick={async () => {
+                                  setRenotifyingId(ev.id);
+                                  try {
+                                    const res = await apiRequest(
+                                      `/approvals/${ev.resource_id}/renotify`,
+                                      { method: "POST" }
+                                    );
+                                    queryClient.invalidateQueries({
+                                      queryKey: [
+                                        "contract-timeline",
+                                        activeOrganizationId,
+                                        id,
+                                      ],
+                                    });
+                                    notify({
+                                      title: `Renotified ${res.count} pending assignee(s)`,
+                                      tone: "success",
+                                    });
+                                  } catch (err) {
+                                    notify({
+                                      title: "Renotify failed",
+                                      description: err.message,
+                                      tone: "danger",
+                                    });
+                                  } finally {
+                                    setRenotifyingId(null);
+                                  }
+                                }}
+                              >
+                                Renotify
+                              </Button>
+                            ) : canRemindSig ? (
+                              <Button
+                                size="small"
+                                icon={<Send size={12} />}
+                                loading={renotifyingId === ev.id}
+                                onClick={async () => {
+                                  setRenotifyingId(ev.id);
+                                  try {
+                                    const res = await apiRequest(
+                                      `/signatures/requests/${ev.resource_id}/remind`,
+                                      { method: "POST" }
+                                    );
+                                    queryClient.invalidateQueries({
+                                      queryKey: [
+                                        "contract-timeline",
+                                        activeOrganizationId,
+                                        id,
+                                      ],
+                                    });
+                                    notify({
+                                      title: `Reminded ${res.count} pending signer(s)`,
+                                      tone: "success",
+                                    });
+                                  } catch (err) {
+                                    notify({
+                                      title: "Reminder failed",
+                                      description: err.message,
+                                      tone: "danger",
+                                    });
+                                  } finally {
+                                    setRenotifyingId(null);
+                                  }
+                                }}
+                              >
+                                Remind
+                              </Button>
+                            ) : null}
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                  {filteredLogs.length > pageSize ? (
+                    <div
+                      style={{
+                        display: "flex",
+                        justifyContent: "flex-end",
+                        padding: "12px 16px",
+                        borderTop: "1px solid var(--cl-border-subtle)",
+                      }}
+                    >
+                      <Pagination
+                        size="small"
+                        current={logPage}
+                        pageSize={pageSize}
+                        total={filteredLogs.length}
+                        showSizeChanger={false}
+                        onChange={setLogPage}
+                      />
+                    </div>
+                  ) : null}
+                </div>
+              );
+            })()
           ) : (
             <>
               {/* Pending Reviewer / Approver Actions */}
@@ -1483,81 +1561,6 @@ export default function ContractDetailPage({ params }) {
                     </div>
                   )}
                 </Card>
-
-                {isDrafter ? (
-                <Card
-                  title={`Tasks (${(tasksQuery.data || []).length})`}
-                  styles={{ body: { padding: 14 } }}
-                >
-                  <form
-                    onSubmit={handleAddTask}
-                    style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 10 }}
-                  >
-                    <Input
-                      size="small"
-                      placeholder="Add follow-up task"
-                      value={taskTitle}
-                      onChange={(e) => setTaskTitle(e.target.value)}
-                      style={{ flex: "1 1 140px" }}
-                      required
-                    />
-                    <input
-                      type="date"
-                      value={taskDue}
-                      onChange={(e) => setTaskDue(e.target.value)}
-                      style={{
-                        height: 28,
-                        border: "1px solid var(--cl-border)",
-                        borderRadius: 6,
-                        padding: "0 8px",
-                        fontSize: 12,
-                        background: "var(--cl-surface)",
-                        color: "var(--cl-text)",
-                      }}
-                    />
-                    <Button
-                      htmlType="submit"
-                      size="small"
-                      icon={<Plus size={13} />}
-                    >
-                      Add
-                    </Button>
-                  </form>
-                  <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-                    {(tasksQuery.data || []).map((t) => (
-                      <div
-                        key={t.id}
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "space-between",
-                          padding: "6px 10px",
-                          border: "1px solid var(--cl-border)",
-                          borderRadius: 6,
-                          fontSize: 12,
-                        }}
-                      >
-                        <span>
-                          {t.title}
-                          {t.due_date ? (
-                            <span
-                              className="font-mono-meta"
-                              style={{ color: "var(--cl-text-muted)", marginLeft: 8 }}
-                            >
-                              {t.due_date.slice(0, 10)}
-                            </span>
-                          ) : null}
-                        </span>
-                        <StatusBadge
-                          tone={t.status === "completed" ? "success" : "neutral"}
-                        >
-                          {t.status}
-                        </StatusBadge>
-                      </div>
-                    ))}
-                  </div>
-                </Card>
-                ) : null}
               </div>
 
               {/* Dedicated Review & Approval Log (all stages) */}
@@ -1651,6 +1654,36 @@ export default function ContractDetailPage({ params }) {
       </div>
 
       {/* Edit Contract Metadata Modal */}
+      {/* Contextual AI Assistant Right-Side Drawer (Full-screen on mobile) */}
+      <Drawer
+        open={aiDrawerOpen}
+        onClose={() => setAiDrawerOpen(false)}
+        placement="right"
+        title="AI Assistant"
+        size="large"
+        closeIcon={<X size={16} />}
+        styles={{ body: { padding: 14 } }}
+      >
+        <ContractAiAssistant
+          contractId={id}
+          contractTitle={contract.title}
+          documents={allDocs}
+          onOpenCitation={(cit) => {
+            const targetDoc = allDocs.find((d) => d.id === cit.document_id);
+            if (targetDoc) {
+              setAiDrawerOpen(false);
+              setViewMode("workspace");
+              openPreview(
+                targetDoc,
+                cit.version_id
+                  ? { id: cit.version_id, version_number: cit.version_number }
+                  : null
+              );
+            }
+          }}
+        />
+      </Drawer>
+
       <EditContractModal
         open={editOpen}
         contract={contract}

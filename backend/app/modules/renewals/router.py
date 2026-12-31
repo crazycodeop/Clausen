@@ -110,20 +110,28 @@ async def list_renewals(
     ctx: TenantContext = Depends(require_permission("renewals:renewal:read")),
     db: AsyncSession = Depends(get_db),
 ) -> list[dict]:
-    rows = (
-        await db.execute(
-            select(ContractRenewal, Contract)
-            .join(
-                Contract,
-                (Contract.id == ContractRenewal.contract_id)
-                & (Contract.organization_id == ContractRenewal.organization_id),
-            )
-            .where(
-                ContractRenewal.organization_id == ctx.organization_id,
-                Contract.deleted_at.is_(None),
-            )
-            .order_by(ContractRenewal.next_renewal_date.asc().nullslast())
+    from app.modules.contracts.service import _get_assigned_contract_ids, _is_drafter_user
+
+    stmt = (
+        select(ContractRenewal, Contract)
+        .join(
+            Contract,
+            (Contract.id == ContractRenewal.contract_id)
+            & (Contract.organization_id == ContractRenewal.organization_id),
         )
+        .where(
+            ContractRenewal.organization_id == ctx.organization_id,
+            Contract.deleted_at.is_(None),
+        )
+    )
+    if not await _is_drafter_user(db, ctx):
+        assigned = await _get_assigned_contract_ids(db, ctx)
+        if not assigned:
+            return []
+        stmt = stmt.where(Contract.id.in_(assigned))
+
+    rows = (
+        await db.execute(stmt.order_by(ContractRenewal.next_renewal_date.asc().nullslast()))
     ).all()
     return [
         {
@@ -197,9 +205,15 @@ async def upsert_renewal_schedule(
 @router.get("/obligations")
 async def list_obligations(
     contract_id: UUID | None = None,
+    status_filter: str | None = None,
+    responsible_party: str | None = None,
+    overdue_only: bool = False,
+    q: str | None = None,
     ctx: TenantContext = Depends(require_permission("renewals:renewal:read")),
     db: AsyncSession = Depends(get_db),
 ) -> list[dict]:
+    from app.modules.contracts.service import _get_assigned_contract_ids, _is_drafter_user
+
     stmt = (
         select(Obligation, Contract.contract_number, Contract.title)
         .join(
@@ -207,11 +221,37 @@ async def list_obligations(
             (Contract.id == Obligation.contract_id)
             & (Contract.organization_id == Obligation.organization_id),
         )
-        .where(Obligation.organization_id == ctx.organization_id)
+        .where(
+            Obligation.organization_id == ctx.organization_id,
+            Contract.deleted_at.is_(None),
+        )
     )
+    if not await _is_drafter_user(db, ctx):
+        assigned = await _get_assigned_contract_ids(db, ctx)
+        if not assigned:
+            return []
+        stmt = stmt.where(Contract.id.in_(assigned))
     if contract_id:
         stmt = stmt.where(Obligation.contract_id == contract_id)
+    if status_filter:
+        stmt = stmt.where(Obligation.status == status_filter)
+    if responsible_party:
+        stmt = stmt.where(Obligation.responsible_party == responsible_party)
+    if overdue_only:
+        stmt = stmt.where(
+            Obligation.due_date.is_not(None),
+            Obligation.due_date < date.today(),
+            Obligation.status.notin_(("completed", "waived")),
+        )
+    if q and q.strip():
+        like = f"%{q.strip()}%"
+        stmt = stmt.where(
+            Obligation.title.ilike(like)
+            | Contract.title.ilike(like)
+            | Contract.contract_number.ilike(like)
+        )
     rows = (await db.execute(stmt.order_by(Obligation.due_date.asc().nullslast()))).all()
+    today = date.today()
     return [
         {
             "id": str(o.id),
@@ -222,9 +262,17 @@ async def list_obligations(
             "description": o.description,
             "obligation_type": o.obligation_type,
             "responsible_party": o.responsible_party,
+            "assigned_to_user_id": (
+                str(o.assigned_to_user_id) if o.assigned_to_user_id else None
+            ),
             "due_date": o.due_date.isoformat() if o.due_date else None,
+            "recurrence_rule": o.recurrence_rule,
             "status": o.status,
+            "is_overdue": bool(
+                o.due_date and o.due_date < today and o.status not in ("completed", "waived")
+            ),
             "source_ai_extracted": o.source_ai_extracted,
+            "source_citation": o.source_citation,
         }
         for o, cnum, ctitle in rows
     ]

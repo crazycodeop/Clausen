@@ -1,3 +1,4 @@
+import contextlib
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
@@ -13,8 +14,8 @@ from app.core.exceptions import AppError, AuthorizationError, NotFoundError
 from app.core.security import generate_random_token, sha256_hex
 from app.modules.auth.models import User
 from app.modules.collaboration.models import (
-    ActionItem,
     ContractComment,
+    ContractNote,
     ExternalCollaborationLink,
 )
 from app.modules.contracts.models import Contract
@@ -45,18 +46,19 @@ class ContractCommentReact(BaseModel):
     emoji: str = Field(min_length=1, max_length=16)
 
 
-class ActionItemCreate(BaseModel):
-    title: str = Field(min_length=2, max_length=255)
-    description: str | None = None
-    assigned_to_user_id: UUID | None = None
-    due_date: datetime | None = None
-    comment_id: UUID | None = None
+class ContractCommentsMarkRead(BaseModel):
+    visibility: str | None = Field(default=None, pattern="^(internal|external|document_comment)$")
+    comment_ids: list[UUID] = Field(default_factory=list)
 
 
-class ActionItemUpdate(BaseModel):
-    title: str | None = None
-    status: str | None = Field(default=None, pattern="^(open|in_progress|completed|cancelled)$")
-    assigned_to_user_id: UUID | None = None
+class ContractNoteCreate(BaseModel):
+    title: str | None = Field(default=None, max_length=200)
+    body: str = Field(min_length=1, max_length=10000)
+
+
+class ContractNoteUpdate(BaseModel):
+    title: str | None = Field(default=None, max_length=200)
+    body: str | None = Field(default=None, min_length=1, max_length=10000)
 
 
 class ExternalLinkCreate(BaseModel):
@@ -85,6 +87,19 @@ async def _ensure_contract(db: AsyncSession, ctx: TenantContext, contract_id: UU
     if not c:
         raise NotFoundError("Contract not found.")
     return c
+
+
+async def _ensure_contract_access(
+    db: AsyncSession, ctx: TenantContext, contract_id: UUID
+) -> Contract:
+    from app.modules.contracts.service import _get_assigned_contract_ids, _is_drafter_user
+
+    contract = await _ensure_contract(db, ctx, contract_id)
+    if not await _is_drafter_user(db, ctx):
+        assigned = await _get_assigned_contract_ids(db, ctx)
+        if contract.id not in assigned:
+            raise AuthorizationError("You do not have access to this contract.")
+    return contract
 
 
 @router.get("/contracts/{contract_id}/comments")
@@ -117,24 +132,113 @@ async def list_contract_comments(
         stmt = stmt.where(ContractComment.body.ilike(f"%{q.strip()}%"))
 
     rows = (await db.execute(stmt.order_by(ContractComment.created_at.asc()))).scalars().all()
-    author_ids = {c.author_user_id for c in rows if c.author_user_id}
-    authors_by_id: dict[UUID, str] = {}
-    if author_ids:
+
+    # Gather all user IDs needed for names (authors, pinners, readers, reactors, mentions)
+    user_ids: set[UUID] = set()
+    parent_ids: set[UUID] = set()
+    for c in rows:
+        if c.author_user_id:
+            user_ids.add(c.author_user_id)
+        if c.pinned_by_user_id:
+            user_ids.add(c.pinned_by_user_id)
+        if c.parent_comment_id:
+            parent_ids.add(c.parent_comment_id)
+        for uid_str in (c.read_by or {}):
+            with contextlib.suppress(ValueError):
+                user_ids.add(UUID(str(uid_str)))
+        for uid_list in (c.reactions or {}).values():
+            for uid_str in uid_list or []:
+                with contextlib.suppress(ValueError):
+                    user_ids.add(UUID(str(uid_str)))
+        for uid_str in (c.mentions or []):
+            with contextlib.suppress(ValueError):
+                user_ids.add(UUID(str(uid_str)))
+
+    rows_by_id = {c.id: c for c in rows}
+    missing_parent_ids = [pid for pid in parent_ids if pid not in rows_by_id]
+    parents_by_id: dict[UUID, ContractComment] = dict(rows_by_id)
+    if missing_parent_ids:
+        prows = (
+            await db.execute(
+                select(ContractComment).where(
+                    ContractComment.id.in_(missing_parent_ids),
+                    ContractComment.organization_id == ctx.organization_id,
+                    ContractComment.contract_id == contract_id,
+                )
+            )
+        ).scalars().all()
+        for p in prows:
+            parents_by_id[p.id] = p
+            if p.author_user_id:
+                user_ids.add(p.author_user_id)
+
+    users_by_id: dict[UUID, str] = {}
+    if user_ids:
         urows = (
-            await db.execute(select(User.id, User.full_name).where(User.id.in_(author_ids)))
+            await db.execute(select(User.id, User.full_name).where(User.id.in_(user_ids)))
         ).all()
-        authors_by_id = {uid: name for uid, name in urows}
+        users_by_id = {uid: name for uid, name in urows}
+
+    def _display_author(comment: ContractComment) -> str:
+        if comment.author_user_id:
+            return users_by_id.get(comment.author_user_id, "Team Member")
+        return comment.external_participant_email or "External Party"
+
+    def _build_parent_preview(parent_id: UUID | None) -> dict | None:
+        if not parent_id:
+            return None
+        p = parents_by_id.get(parent_id)
+        if not p:
+            return None
+        is_deleted = p.deleted_at is not None
+        snippet = "Message deleted" if is_deleted else (p.body or "")[:140]
+        return {
+            "id": str(p.id),
+            "author_name": _display_author(p),
+            "body_snippet": snippet,
+            "deleted": is_deleted,
+        }
+
+    def _build_read_by(comment: ContractComment) -> list[dict]:
+        raw = comment.read_by or {}
+        entries = []
+        for uid_str, ts in raw.items():
+            try:
+                uid_obj = UUID(str(uid_str))
+            except ValueError:
+                continue
+            entries.append(
+                {
+                    "user_id": str(uid_obj),
+                    "name": users_by_id.get(uid_obj, "Team Member"),
+                    "read_at": ts,
+                }
+            )
+        entries.sort(key=lambda x: str(x.get("read_at") or ""))
+        return entries
+
+    def _build_reaction_details(comment: ContractComment) -> dict[str, list[dict]]:
+        out: dict[str, list[dict]] = {}
+        for emoji, uid_list in (comment.reactions or {}).items():
+            details = []
+            for uid_str in uid_list or []:
+                try:
+                    uid_obj = UUID(str(uid_str))
+                    name = users_by_id.get(uid_obj, "Team Member")
+                except ValueError:
+                    name = "Team Member"
+                details.append({"user_id": str(uid_str), "name": name})
+            if details:
+                out[emoji] = details
+        return out
 
     return [
         {
             "id": str(c.id),
             "parent_comment_id": str(c.parent_comment_id) if c.parent_comment_id else None,
+            "parent_preview": _build_parent_preview(c.parent_comment_id),
             "author_user_id": str(c.author_user_id) if c.author_user_id else None,
-            "author_name": (
-                authors_by_id.get(c.author_user_id, "Team Member")
-                if c.author_user_id
-                else (c.external_participant_email or "External Party")
-            ),
+            "author_name": _display_author(c),
             "external_participant_email": c.external_participant_email,
             "body": c.body,
             "mentions": c.mentions or [],
@@ -147,6 +251,15 @@ async def list_contract_comments(
             "page_number": c.page_number,
             "anchor_text": c.anchor_text,
             "reactions": c.reactions or {},
+            "reaction_details": _build_reaction_details(c),
+            "read_by": _build_read_by(c),
+            "pinned_at": c.pinned_at.isoformat() if c.pinned_at else None,
+            "pinned_by_user_id": (
+                str(c.pinned_by_user_id) if c.pinned_by_user_id else None
+            ),
+            "pinned_by_name": (
+                users_by_id.get(c.pinned_by_user_id) if c.pinned_by_user_id else None
+            ),
             "attachments": c.attachments or [],
             "edited_at": c.edited_at.isoformat() if c.edited_at else None,
             "status": c.status,
@@ -163,15 +276,18 @@ async def create_contract_comment(
     ctx: TenantContext = Depends(require_permission("collaboration:comment:write")),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
-    contract = await _ensure_contract(db, ctx, contract_id)
+    contract = await _ensure_contract_access(db, ctx, contract_id)
     vis = payload.visibility or ("internal" if payload.is_internal else "external")
+    now_iso = datetime.now(UTC).isoformat()
+    unique_mentions = list(dict.fromkeys(str(m) for m in payload.mentions))
     c = ContractComment(
         organization_id=ctx.organization_id,
         contract_id=contract_id,
         parent_comment_id=payload.parent_comment_id,
         author_user_id=ctx.user_id,
         body=payload.body.strip(),
-        mentions=[str(m) for m in payload.mentions],
+        mentions=unique_mentions,
+        read_by={str(ctx.user_id): now_iso},
         is_internal=(vis != "external"),
         visibility=vis,
         document_id=payload.document_id,
@@ -184,7 +300,7 @@ async def create_contract_comment(
 
     notified_ids: set[UUID] = set()
     for uid in payload.mentions:
-        if uid == ctx.user_id:
+        if uid == ctx.user_id or uid in notified_ids:
             continue
         notified_ids.add(uid)
         await notify_user(
@@ -277,6 +393,7 @@ async def update_contract_comment(
     ctx: TenantContext = Depends(require_permission("collaboration:comment:write")),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
+    await _ensure_contract_access(db, ctx, contract_id)
     c = (
         await db.execute(
             select(ContractComment).where(
@@ -305,6 +422,7 @@ async def react_contract_comment(
     ctx: TenantContext = Depends(require_permission("contracts:contract:read")),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
+    await _ensure_contract_access(db, ctx, contract_id)
     c = (
         await db.execute(
             select(ContractComment).where(
@@ -340,6 +458,7 @@ async def delete_contract_comment(
     ctx: TenantContext = Depends(require_permission("collaboration:comment:write")),
     db: AsyncSession = Depends(get_db),
 ) -> None:
+    await _ensure_contract_access(db, ctx, contract_id)
     c = (
         await db.execute(
             select(ContractComment).where(
@@ -365,6 +484,7 @@ async def resolve_contract_comment(
     ctx: TenantContext = Depends(require_permission("collaboration:comment:write")),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
+    await _ensure_contract_access(db, ctx, contract_id)
     c = (
         await db.execute(
             select(ContractComment).where(
@@ -381,105 +501,220 @@ async def resolve_contract_comment(
     return {"id": str(c.id), "status": c.status}
 
 
-@router.get("/contracts/{contract_id}/action-items")
-async def list_action_items(
+@router.post("/contracts/{contract_id}/comments/{comment_id}/reopen")
+async def reopen_contract_comment(
+    contract_id: UUID,
+    comment_id: UUID,
+    ctx: TenantContext = Depends(require_permission("collaboration:comment:write")),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    await _ensure_contract_access(db, ctx, contract_id)
+    c = (
+        await db.execute(
+            select(ContractComment).where(
+                ContractComment.id == comment_id,
+                ContractComment.contract_id == contract_id,
+                ContractComment.organization_id == ctx.organization_id,
+                ContractComment.deleted_at.is_(None),
+            )
+        )
+    ).scalar_one_or_none()
+    if not c:
+        raise NotFoundError("Comment not found.")
+    c.status = "open"
+    await db.commit()
+    return {"id": str(c.id), "status": c.status}
+
+
+@router.post("/contracts/{contract_id}/comments/{comment_id}/pin")
+async def toggle_pin_contract_comment(
+    contract_id: UUID,
+    comment_id: UUID,
+    ctx: TenantContext = Depends(require_permission("collaboration:comment:write")),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    await _ensure_contract_access(db, ctx, contract_id)
+    c = (
+        await db.execute(
+            select(ContractComment).where(
+                ContractComment.id == comment_id,
+                ContractComment.contract_id == contract_id,
+                ContractComment.organization_id == ctx.organization_id,
+                ContractComment.deleted_at.is_(None),
+            )
+        )
+    ).scalar_one_or_none()
+    if not c:
+        raise NotFoundError("Comment not found.")
+    if c.pinned_at:
+        c.pinned_at = None
+        c.pinned_by_user_id = None
+    else:
+        c.pinned_at = datetime.now(UTC)
+        c.pinned_by_user_id = ctx.user_id
+    await db.commit()
+    return {
+        "id": str(c.id),
+        "pinned_at": c.pinned_at.isoformat() if c.pinned_at else None,
+        "pinned_by_user_id": str(c.pinned_by_user_id) if c.pinned_by_user_id else None,
+    }
+
+
+@router.post("/contracts/{contract_id}/comments/mark-read")
+async def mark_contract_comments_read(
+    contract_id: UUID,
+    payload: ContractCommentsMarkRead,
+    ctx: TenantContext = Depends(require_permission("contracts:contract:read")),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    from app.modules.contracts.service import _get_assigned_contract_ids, _is_drafter_user
+
+    contract = await _ensure_contract(db, ctx, contract_id)
+    if not await _is_drafter_user(db, ctx):
+        assigned = await _get_assigned_contract_ids(db, ctx)
+        if contract.id not in assigned:
+            raise AuthorizationError("You do not have access to this contract's discussions.")
+
+    stmt = select(ContractComment).where(
+        ContractComment.organization_id == ctx.organization_id,
+        ContractComment.contract_id == contract_id,
+        ContractComment.deleted_at.is_(None),
+    )
+    if payload.visibility:
+        stmt = stmt.where(ContractComment.visibility == payload.visibility)
+    if payload.comment_ids:
+        stmt = stmt.where(ContractComment.id.in_(payload.comment_ids))
+
+    rows = (await db.execute(stmt)).scalars().all()
+    uid_str = str(ctx.user_id)
+    now_iso = datetime.now(UTC).isoformat()
+    updated = 0
+    for c in rows:
+        rb = dict(c.read_by or {})
+        if uid_str not in rb:
+            rb[uid_str] = now_iso
+            c.read_by = rb
+            updated += 1
+    if updated:
+        await db.commit()
+    return {"marked_count": updated}
+
+
+@router.get("/contracts/{contract_id}/notes")
+async def list_contract_notes(
     contract_id: UUID,
     ctx: TenantContext = Depends(require_permission("contracts:contract:read")),
     db: AsyncSession = Depends(get_db),
 ) -> list[dict]:
-    await _ensure_contract(db, ctx, contract_id)
+    await _ensure_contract_access(db, ctx, contract_id)
     rows = (
-        (
-            await db.execute(
-                select(ActionItem)
-                .where(
-                    ActionItem.organization_id == ctx.organization_id,
-                    ActionItem.contract_id == contract_id,
-                )
-                .order_by(ActionItem.created_at.desc())
+        await db.execute(
+            select(ContractNote)
+            .where(
+                ContractNote.organization_id == ctx.organization_id,
+                ContractNote.contract_id == contract_id,
+                ContractNote.author_user_id == ctx.user_id,
             )
+            .order_by(ContractNote.updated_at.desc())
         )
-        .scalars()
-        .all()
-    )
+    ).scalars().all()
     return [
         {
-            "id": str(a.id),
-            "title": a.title,
-            "description": a.description,
-            "status": a.status,
-            "assigned_to_user_id": str(a.assigned_to_user_id) if a.assigned_to_user_id else None,
-            "due_date": a.due_date.isoformat() if a.due_date else None,
-            "created_at": a.created_at.isoformat(),
+            "id": str(n.id),
+            "title": n.title,
+            "body": n.body,
+            "created_at": n.created_at.isoformat(),
+            "updated_at": n.updated_at.isoformat(),
         }
-        for a in rows
+        for n in rows
     ]
 
 
-@router.post("/contracts/{contract_id}/action-items", status_code=status.HTTP_201_CREATED)
-async def create_action_item(
+@router.post("/contracts/{contract_id}/notes", status_code=status.HTTP_201_CREATED)
+async def create_contract_note(
     contract_id: UUID,
-    payload: ActionItemCreate,
-    ctx: TenantContext = Depends(require_permission("collaboration:comment:write")),
+    payload: ContractNoteCreate,
+    ctx: TenantContext = Depends(require_permission("contracts:contract:read")),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
-    contract = await _ensure_contract(db, ctx, contract_id)
-    item = ActionItem(
+    await _ensure_contract_access(db, ctx, contract_id)
+    note = ContractNote(
         organization_id=ctx.organization_id,
         contract_id=contract_id,
-        comment_id=payload.comment_id,
-        title=payload.title.strip(),
-        description=payload.description,
-        assigned_to_user_id=payload.assigned_to_user_id,
-        due_date=payload.due_date,
-        created_by_user_id=ctx.user_id,
+        author_user_id=ctx.user_id,
+        title=payload.title.strip() if payload.title and payload.title.strip() else None,
+        body=payload.body.strip(),
     )
-    db.add(item)
-    await db.flush()
-    if payload.assigned_to_user_id:
-        await notify_user(
-            db,
-            organization_id=ctx.organization_id,
-            recipient_user_id=payload.assigned_to_user_id,
-            event_type="action_item_assigned",
-            title=f"Action item assigned: {contract.contract_number}",
-            body=item.title,
-            entity_type="contract",
-            entity_id=contract.id,
-        )
+    db.add(note)
     await db.commit()
-    return {"id": str(item.id), "title": item.title, "status": item.status}
+    await db.refresh(note)
+    return {
+        "id": str(note.id),
+        "title": note.title,
+        "body": note.body,
+        "created_at": note.created_at.isoformat(),
+        "updated_at": note.updated_at.isoformat(),
+    }
 
 
-@router.patch("/contracts/{contract_id}/action-items/{item_id}")
-async def update_action_item(
+@router.patch("/contracts/{contract_id}/notes/{note_id}")
+async def update_contract_note(
     contract_id: UUID,
-    item_id: UUID,
-    payload: ActionItemUpdate,
-    ctx: TenantContext = Depends(require_permission("collaboration:comment:write")),
+    note_id: UUID,
+    payload: ContractNoteUpdate,
+    ctx: TenantContext = Depends(require_permission("contracts:contract:read")),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
-    item = (
+    await _ensure_contract_access(db, ctx, contract_id)
+    note = (
         await db.execute(
-            select(ActionItem).where(
-                ActionItem.id == item_id,
-                ActionItem.contract_id == contract_id,
-                ActionItem.organization_id == ctx.organization_id,
+            select(ContractNote).where(
+                ContractNote.id == note_id,
+                ContractNote.contract_id == contract_id,
+                ContractNote.organization_id == ctx.organization_id,
+                ContractNote.author_user_id == ctx.user_id,
             )
         )
     ).scalar_one_or_none()
-    if not item:
-        raise NotFoundError("Action item not found.")
+    if not note:
+        raise NotFoundError("Note not found.")
     if payload.title is not None:
-        item.title = payload.title.strip()
-    if payload.status is not None:
-        item.status = payload.status
-        if payload.status == "completed":
-            item.completed_at = datetime.now(UTC)
-    if payload.assigned_to_user_id is not None:
-        item.assigned_to_user_id = payload.assigned_to_user_id
+        note.title = payload.title.strip() if payload.title.strip() else None
+    if payload.body is not None:
+        note.body = payload.body.strip()
+    note.updated_at = datetime.now(UTC)
     await db.commit()
-    return {"id": str(item.id), "title": item.title, "status": item.status}
+    return {
+        "id": str(note.id),
+        "title": note.title,
+        "body": note.body,
+        "created_at": note.created_at.isoformat(),
+        "updated_at": note.updated_at.isoformat(),
+    }
+
+
+@router.delete("/contracts/{contract_id}/notes/{note_id}", status_code=204)
+async def delete_contract_note(
+    contract_id: UUID,
+    note_id: UUID,
+    ctx: TenantContext = Depends(require_permission("contracts:contract:read")),
+    db: AsyncSession = Depends(get_db),
+) -> None:
+    await _ensure_contract_access(db, ctx, contract_id)
+    note = (
+        await db.execute(
+            select(ContractNote).where(
+                ContractNote.id == note_id,
+                ContractNote.contract_id == contract_id,
+                ContractNote.organization_id == ctx.organization_id,
+                ContractNote.author_user_id == ctx.user_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if not note:
+        raise NotFoundError("Note not found.")
+    await db.delete(note)
+    await db.commit()
 
 
 @router.get("/contracts/{contract_id}/external-links")

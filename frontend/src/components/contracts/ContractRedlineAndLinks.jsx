@@ -114,7 +114,7 @@ export function ContractRedlineReview({ contractId }) {
               loading={uploading}
               icon={<UploadIcon size={13} />}
             >
-              Upload Counterparty Redline
+              Upload External Party Redline
             </Button>
           </Upload>
         }
@@ -125,7 +125,7 @@ export function ContractRedlineReview({ contractId }) {
           </div>
         ) : reviews.length === 0 ? (
           <Empty
-            description="Upload a counterparty-revised DOCX or PDF to review proposed changes."
+            description="Upload a revised DOCX or PDF from the external party to review proposed changes."
             image={Empty.PRESENTED_IMAGE_SIMPLE}
           />
         ) : (
