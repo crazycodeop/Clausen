@@ -42,12 +42,12 @@ export default function ExternalReviewPage({ params }) {
   return (
     <ConfigProvider theme={{ token: { colorPrimary: "#0f766e", borderRadius: 6 } }}>
       <div className="cl-portal-teal">
-        <header className="cl-portal-header">
+        <header className="cl-portal-header" style={{ paddingInline: "clamp(14px, 3vw, 24px)" }}>
           <div style={{ maxWidth: 960, margin: "0 auto", fontWeight: 600 }}>
             Clausen External Review
           </div>
         </header>
-        <main style={{ maxWidth: 960, margin: "0 auto", padding: 24 }}>
+        <main style={{ maxWidth: 960, margin: "0 auto", padding: "clamp(14px, 3vw, 24px)" }}>
           {error ? (
             <Alert type="error" showIcon title={error} />
           ) : !data ? (

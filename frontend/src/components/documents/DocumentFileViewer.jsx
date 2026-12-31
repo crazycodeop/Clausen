@@ -44,7 +44,22 @@ export function DocumentFileViewer({
   }
 
   return (
-    <pre className="max-h-96 overflow-auto whitespace-pre-wrap rounded-md border border-border bg-surface-subtle p-4 font-mono-meta text-xs leading-relaxed text-foreground">
+    <pre
+      className="font-mono-meta"
+      style={{
+        maxHeight: 384,
+        overflow: "auto",
+        whiteSpace: "pre-wrap",
+        borderRadius: 8,
+        border: "1px solid var(--cl-border)",
+        background: "var(--cl-surface-subtle)",
+        padding: 16,
+        fontSize: 12,
+        lineHeight: 1.6,
+        color: "var(--cl-text)",
+        margin: 0,
+      }}
+    >
       {fallbackText || "Preview unavailable for this file type. Download the file to view it."}
     </pre>
   );

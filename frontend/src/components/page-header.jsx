@@ -57,7 +57,7 @@ export function PageHeader({
             flexWrap: "wrap",
             alignItems: "center",
             gap: 8,
-            flexShrink: 0,
+            maxWidth: "100%",
           }}
         >
           {actions}

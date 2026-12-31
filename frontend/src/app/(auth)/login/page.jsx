@@ -179,17 +179,28 @@ export default function LoginPage() {
           <div
             style={{
               display: "flex",
+              flexWrap: "wrap",
               justifyContent: "space-between",
               alignItems: "center",
+              gap: "6px 16px",
               marginTop: 14,
-              fontSize: 13,
+              fontSize: 12.5,
             }}
           >
-            <Link href="/forgot-password" style={{ color: "var(--cl-text-muted)" }}>
+            <Link
+              href="/forgot-password"
+              style={{ color: "var(--cl-text-muted)", whiteSpace: "nowrap" }}
+            >
               Forgot password?
             </Link>
-            <span style={{ color: "var(--cl-text-muted)", fontSize: 12 }}>
-              Accounts are managed by your admin
+            <span
+              style={{
+                color: "var(--cl-text-muted)",
+                textAlign: "right",
+                whiteSpace: "nowrap",
+              }}
+            >
+              Managed by your admin
             </span>
           </div>
         </div>

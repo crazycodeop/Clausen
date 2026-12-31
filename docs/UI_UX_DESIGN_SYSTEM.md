@@ -1,6 +1,7 @@
 # UI/UX Design System & Frontend Architecture
 
-**Document Status:** Phase 0 Baseline  
+**Document Status:** Phase 0 Baseline (Superseded)  
+> **Note:** For the live Ant Design 6 + Lucide React + Google Stitch design system, unified `1400px` shell tokens, and responsive breakpoints, see [`DESIGN_SYSTEM.md`](./DESIGN_SYSTEM.md).  
 **Design Philosophy:** Precision legal workspace inspired by **Linear** (information density & keyboard speed), **Stripe** (crisp hierarchy & tabular clarity), **Notion** (calm document focus), and **Raycast** (`Ctrl+K` command-first ergonomics).  
 **Anti-Patterns Explicitly Banned:** Generic Bootstrap/MUI admin templates, purple gradients, oversized empty dashboard cards, default generic `#2563EB` blue buttons everywhere, cluttered multi-level sidebars.
 

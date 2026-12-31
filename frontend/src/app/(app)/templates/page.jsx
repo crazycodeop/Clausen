@@ -303,7 +303,8 @@ export default function TemplatesPage() {
               prefix={<Search size={14} style={{ color: "var(--cl-text-muted)" }} />}
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              style={{ width: 256, maxWidth: "100%" }}
+              className="cl-dt-search"
+              style={{ width: "100%", maxWidth: 260, minWidth: 160 }}
             />
           }
           columns={[

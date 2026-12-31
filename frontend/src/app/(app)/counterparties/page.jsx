@@ -63,7 +63,8 @@ export default function CounterpartiesPage() {
             prefix={<Search size={14} style={{ color: "var(--cl-text-muted)" }} />}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            style={{ width: 256, maxWidth: "100%" }}
+            className="cl-dt-search"
+            style={{ width: "100%", maxWidth: 260, minWidth: 160 }}
           />
         }
         columns={[
@@ -146,7 +147,7 @@ export default function CounterpartiesPage() {
         rows={rows}
         loading={listQuery.isLoading}
         emptyTitle="No organizations yet"
-        emptyDescription="Add an internal party or counterparty organization to associate with contracts."
+        emptyDescription="Add an internal party or external party organization to associate with contracts."
       />
 
       <OrganizationFormModal

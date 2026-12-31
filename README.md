@@ -18,7 +18,8 @@ All design specifications live in [`docs/`](./docs/):
 - [System Architecture](./docs/SYSTEM_ARCHITECTURE.md)
 - [Database Design](./docs/DATABASE_DESIGN.md) & [ER Diagram](./docs/ER_DIAGRAM.md)
 - [Multi-Tenancy](./docs/MULTI_TENANCY.md) & [Auth/Security](./docs/AUTHENTICATION_AND_SECURITY.md)
-- [UI/UX Design System](./docs/UI_UX_DESIGN_SYSTEM.md)
+- [Design System (Live — Stitch + Ant Design 6)](./docs/DESIGN_SYSTEM.md)
+- [UI/UX Design System (Phase 0 Archive)](./docs/UI_UX_DESIGN_SYSTEM.md)
 - [Development Roadmap](./docs/DEVELOPMENT_ROADMAP.md) & [Implementation Status](./docs/IMPLEMENTATION_STATUS.md)
 
 ## Quick Start (Local Docker Compose)

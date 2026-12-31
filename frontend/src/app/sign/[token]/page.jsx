@@ -282,10 +282,10 @@ export default function ExternalSigningPortalPage({ params }) {
               ? {
                   background: "#1b4673",
                   color: "#ffffff",
-                  padding: "12px 24px",
+                  padding: "12px clamp(14px, 3vw, 24px)",
                   borderBottom: "1px solid #143558",
                 }
-              : undefined
+              : { paddingInline: "clamp(14px, 3vw, 24px)" }
           }
         >
           <div
@@ -327,7 +327,7 @@ export default function ExternalSigningPortalPage({ params }) {
           </div>
         </header>
 
-        <main style={{ maxWidth: 1200, margin: "0 auto", padding: 24 }}>
+        <main style={{ maxWidth: 1200, margin: "0 auto", padding: "clamp(14px, 3vw, 24px)" }}>
           {loading ? (
             <div style={{ textAlign: "center", padding: 64 }}>
               <Spin />

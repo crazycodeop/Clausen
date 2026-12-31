@@ -140,7 +140,8 @@ function ContractsPageInner() {
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search title, ID, organization..."
             prefix={<Search size={14} style={{ color: "var(--cl-text-muted)" }} />}
-            style={{ width: 256, maxWidth: "100%" }}
+            className="cl-dt-search"
+            style={{ width: "100%", maxWidth: 260, minWidth: 160 }}
           />
         }
         columns={[

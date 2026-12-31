@@ -6,7 +6,7 @@ import { Layout, Spin } from "antd";
 import { AppFooter } from "@/components/layout/AppFooter";
 import { AppHeader } from "@/components/layout/AppHeader";
 import { AppMain } from "@/components/layout/AppMain";
-import { AppNavbar } from "@/components/layout/AppNavbar";
+import { AppNavbar, AppMobileNav } from "@/components/layout/AppNavbar";
 import { useAuth } from "@/context/AuthContext";
 
 function isAllowedForNonDrafter(pathname = "") {
@@ -34,21 +34,24 @@ export function AppShell({ children }) {
   }, [blocked, router]);
 
   return (
-    <Layout className="cl-shell" style={{ minHeight: "100vh" }}>
-      <div className="cl-chrome">
-        <AppHeader />
-        <AppNavbar />
-      </div>
-      <AppMain>
-        {blocked ? (
-          <div style={{ padding: 64, textAlign: "center" }}>
-            <Spin />
-          </div>
-        ) : (
-          children
-        )}
-      </AppMain>
-      <AppFooter />
-    </Layout>
+    <>
+      <Layout className="cl-shell">
+        <div className="cl-chrome">
+          <AppHeader />
+          <AppNavbar />
+        </div>
+        <AppMain>
+          {blocked ? (
+            <div style={{ padding: 64, textAlign: "center" }}>
+              <Spin />
+            </div>
+          ) : (
+            children
+          )}
+        </AppMain>
+        <AppFooter />
+      </Layout>
+      <AppMobileNav />
+    </>
   );
 }

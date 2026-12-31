@@ -173,10 +173,16 @@ export function ContractOverviewPanel({
           </div>
         ) : (
           allContacts.map((c) => (
-            <div key={c.id} className="cl-list-row">
-              <div>
+            <div key={c.id} className="cl-list-row" style={{ flexWrap: "wrap", gap: 8 }}>
+              <div style={{ minWidth: 0, flex: "1 1 200px" }}>
                 <div style={{ fontWeight: 500, fontSize: 13 }}>{c.full_name}</div>
-                <div style={{ fontSize: 12, color: "var(--cl-text-muted)" }}>
+                <div
+                  style={{
+                    fontSize: 12,
+                    color: "var(--cl-text-muted)",
+                    overflowWrap: "anywhere",
+                  }}
+                >
                   {c.organization_name || "—"} · {c.email || "—"}
                   {c.phone ? ` · ${c.phone}` : ""}
                 </div>

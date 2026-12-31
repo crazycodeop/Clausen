@@ -1,50 +1,12 @@
 "use client";
 
-import Link from "next/link";
-import { Button, Dropdown } from "antd";
-import { Check, FileCheck2, History, Monitor, Moon, ShieldCheck, Sun } from "lucide-react";
-import { ClausenLogo } from "@/components/brand-mark";
-import { useTheme } from "@/context/ThemeContext";
+import { FileCheck2, History, ShieldCheck } from "lucide-react";
+import { PublicFooter, PublicHeader } from "@/components/layout/PublicChrome";
 
 export function AuthSplitLayout({
   children,
   heading = "Structured contract management for legal and operations teams.",
 }) {
-  const { mode, setMode } = useTheme();
-
-  const themeItems = [
-    {
-      key: "light",
-      icon: <Sun size={14} />,
-      label: (
-        <span style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 20 }}>
-          Light {mode === "light" ? <Check size={13} /> : null}
-        </span>
-      ),
-      onClick: () => setMode("light"),
-    },
-    {
-      key: "dark",
-      icon: <Moon size={14} />,
-      label: (
-        <span style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 20 }}>
-          Dark {mode === "dark" ? <Check size={13} /> : null}
-        </span>
-      ),
-      onClick: () => setMode("dark"),
-    },
-    {
-      key: "system",
-      icon: <Monitor size={14} />,
-      label: (
-        <span style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 20 }}>
-          System {mode === "system" ? <Check size={13} /> : null}
-        </span>
-      ),
-      onClick: () => setMode("system"),
-    },
-  ];
-
   const points = [
     {
       icon: History,
@@ -59,48 +21,22 @@ export function AuthSplitLayout({
     {
       icon: ShieldCheck,
       title: "OTP verified external signing",
-      body: "Counterparties sign through a dedicated, restricted portal link.",
+      body: "External parties sign through a dedicated, restricted portal link.",
     },
   ];
 
   return (
-    <div className="cl-auth-wrap">
-      <div className="cl-auth-left">
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-          }}
-        >
-          <Link href="/" style={{ display: "inline-flex", alignItems: "center" }}>
-            <ClausenLogo height={22} />
-          </Link>
-          <Dropdown trigger={["click"]} placement="bottomRight" menu={{ items: themeItems }}>
-            <Button
-              size="small"
-              aria-label="Theme"
-              icon={
-                mode === "dark" ? (
-                  <Moon size={14} />
-                ) : mode === "light" ? (
-                  <Sun size={14} />
-                ) : (
-                  <Monitor size={14} />
-                )
-              }
-            />
-          </Dropdown>
+    <div className="cl-pub-shell">
+      <PublicHeader />
+
+      <div className="cl-auth-wrap">
+        <div className="cl-auth-left">
+          <main className="cl-auth-body">
+            <div className="cl-auth-card">{children}</div>
+          </main>
         </div>
 
-        <div className="cl-auth-card">{children}</div>
-
-        <div style={{ fontSize: 12, color: "var(--cl-text-muted)" }}>
-          © {new Date().getFullYear()} Clausen
-        </div>
-      </div>
-
-      <div className="cl-auth-right">
+        <div className="cl-auth-right">
         <div style={{ maxWidth: 440, margin: "0 auto", width: "100%" }}>
           <h2
             style={{
@@ -174,8 +110,35 @@ export function AuthSplitLayout({
               </div>
             ))}
           </div>
+
+          <div
+            style={{
+              marginTop: 14,
+              padding: "14px 16px",
+              border: "1px solid var(--cl-border)",
+              borderRadius: 10,
+              background: "var(--cl-surface)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: 12,
+            }}
+          >
+            <div style={{ minWidth: 0 }}>
+              <div className="font-mono-meta" style={{ fontSize: 11.5, color: "var(--cl-text-muted)" }}>
+                CON-2026-0001
+              </div>
+              <div style={{ fontSize: 13.5, fontWeight: 600, color: "var(--cl-text)", marginTop: 2 }}>
+                Master Services Agreement
+              </div>
+            </div>
+            <span className="cl-pub-status-chip">Executed</span>
+          </div>
         </div>
       </div>
+      </div>
+
+      <PublicFooter />
     </div>
   );
 }

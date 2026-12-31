@@ -328,99 +328,174 @@ export default function DashboardPage() {
               />
             </div>
           ) : (
-            <div style={{ overflowX: "auto", flex: 1, display: "flex", flexDirection: "column" }}>
-              <div
-                style={{
-                  minWidth: 540,
-                  display: "grid",
-                  gridTemplateColumns: "120px minmax(0, 1fr) 136px 104px",
-                  gap: 16,
-                  padding: "10px 18px",
-                  background: "var(--cl-surface-subtle)",
-                  borderBottom: "1px solid var(--cl-border-subtle)",
-                  fontSize: 12,
-                  fontWeight: 500,
-                  color: "var(--cl-text-muted)",
-                }}
-              >
-                <span>ID</span>
-                <span>Agreement</span>
-                <span>Stage</span>
-                <span style={{ textAlign: "right" }}>Value</span>
-              </div>
-              {recentContracts.map((r) => {
-                const cp = (r.parties || []).find((p) => p.party_role !== "internal");
-                return (
-                  <Link
-                    key={r.id}
-                    href={`/contracts/${r.id}`}
-                    className="cl-list-row"
-                    style={{
-                      minWidth: 540,
-                      display: "grid",
-                      gridTemplateColumns: "120px minmax(0, 1fr) 136px 104px",
-                      gap: 16,
-                      padding: "13px 18px",
-                      borderBottom: "1px solid var(--cl-border-subtle)",
-                      color: "inherit",
-                    }}
-                  >
-                    <span
-                      className="font-mono-meta"
-                      style={{ color: "var(--cl-text-muted)" }}
-                    >
-                      {r.contract_number}
-                    </span>
-                    <div style={{ minWidth: 0 }}>
-                      <div
-                        style={{
-                          fontWeight: 500,
-                          fontSize: 13,
-                          color: "var(--cl-text)",
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                          whiteSpace: "nowrap",
-                        }}
-                      >
-                        {r.title}
-                      </div>
-                      <div
-                        style={{
-                          fontSize: 12,
-                          color: "var(--cl-text-muted)",
-                          marginTop: 1,
-                          overflow: "hidden",
-                          textOverflow: "ellipsis",
-                          whiteSpace: "nowrap",
-                        }}
-                      >
-                        {cp?.counterparty_name || r.category_name || "—"}
-                      </div>
-                    </div>
-                    <div>
-                      <StatusPill
-                        status={r.stopped_at ? "Stopped" : r.status_name}
-                        tone={
-                          r.stopped_at ? "warning" : r.status_color_token || "neutral"
-                        }
-                      />
-                    </div>
-                    <span
-                      className="font-mono-meta"
+            <div style={{ flex: 1, display: "flex", flexDirection: "column" }}>
+              {/* Desktop table layout */}
+              <div className="cl-recent-desktop">
+                <div
+                  style={{
+                    display: "grid",
+                    gridTemplateColumns: "120px minmax(0, 1fr) 136px 104px",
+                    gap: 16,
+                    padding: "10px 18px",
+                    background: "var(--cl-surface-subtle)",
+                    borderBottom: "1px solid var(--cl-border-subtle)",
+                    fontSize: 12,
+                    fontWeight: 500,
+                    color: "var(--cl-text-muted)",
+                  }}
+                >
+                  <span>ID</span>
+                  <span>Agreement</span>
+                  <span>Stage</span>
+                  <span style={{ textAlign: "right" }}>Value</span>
+                </div>
+                {recentContracts.map((r) => {
+                  const cp = (r.parties || []).find((p) => p.party_role !== "internal");
+                  return (
+                    <Link
+                      key={r.id}
+                      href={`/contracts/${r.id}`}
+                      className="cl-list-row"
                       style={{
-                        textAlign: "right",
-                        color: r.contract_value
-                          ? "var(--cl-text)"
-                          : "var(--cl-text-muted)",
+                        display: "grid",
+                        gridTemplateColumns: "120px minmax(0, 1fr) 136px 104px",
+                        gap: 16,
+                        padding: "13px 18px",
+                        borderBottom: "1px solid var(--cl-border-subtle)",
+                        color: "inherit",
                       }}
                     >
-                      {r.contract_value
-                        ? formatCurrency(r.contract_value, r.currency || "INR")
-                        : "—"}
-                    </span>
-                  </Link>
-                );
-              })}
+                      <span
+                        className="font-mono-meta"
+                        style={{ color: "var(--cl-text-muted)" }}
+                      >
+                        {r.contract_number}
+                      </span>
+                      <div style={{ minWidth: 0 }}>
+                        <div
+                          style={{
+                            fontWeight: 500,
+                            fontSize: 13,
+                            color: "var(--cl-text)",
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                            whiteSpace: "nowrap",
+                          }}
+                        >
+                          {r.title}
+                        </div>
+                        <div
+                          style={{
+                            fontSize: 12,
+                            color: "var(--cl-text-muted)",
+                            marginTop: 1,
+                            overflow: "hidden",
+                            textOverflow: "ellipsis",
+                            whiteSpace: "nowrap",
+                          }}
+                        >
+                          {cp?.counterparty_name || r.category_name || "—"}
+                        </div>
+                      </div>
+                      <div>
+                        <StatusPill
+                          status={r.stopped_at ? "Stopped" : r.status_name}
+                          tone={
+                            r.stopped_at ? "warning" : r.status_color_token || "neutral"
+                          }
+                        />
+                      </div>
+                      <span
+                        className="font-mono-meta"
+                        style={{
+                          textAlign: "right",
+                          color: r.contract_value
+                            ? "var(--cl-text)"
+                            : "var(--cl-text-muted)",
+                        }}
+                      >
+                        {r.contract_value
+                          ? formatCurrency(r.contract_value, r.currency || "INR")
+                          : "—"}
+                      </span>
+                    </Link>
+                  );
+                })}
+              </div>
+
+              {/* Mobile card list (zero horizontal scroll) */}
+              <div className="cl-recent-mobile">
+                {recentContracts.map((r) => {
+                  const cp = (r.parties || []).find((p) => p.party_role !== "internal");
+                  return (
+                    <Link
+                      key={r.id}
+                      href={`/contracts/${r.id}`}
+                      className="cl-list-row"
+                      style={{
+                        display: "flex",
+                        flexDirection: "column",
+                        alignItems: "stretch",
+                        gap: 6,
+                        color: "inherit",
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: "flex",
+                          alignItems: "flex-start",
+                          justifyContent: "space-between",
+                          gap: 8,
+                        }}
+                      >
+                        <div style={{ minWidth: 0 }}>
+                          <div
+                            style={{
+                              fontWeight: 600,
+                              fontSize: 13.5,
+                              color: "var(--cl-text)",
+                              overflowWrap: "anywhere",
+                            }}
+                          >
+                            {r.title}
+                          </div>
+                          <div
+                            style={{
+                              fontSize: 12,
+                              color: "var(--cl-text-muted)",
+                              marginTop: 2,
+                            }}
+                          >
+                            <span className="font-mono-meta">{r.contract_number}</span>
+                            {" · "}
+                            {cp?.counterparty_name || r.category_name || "—"}
+                          </div>
+                        </div>
+                        <StatusPill
+                          status={r.stopped_at ? "Stopped" : r.status_name}
+                          tone={
+                            r.stopped_at ? "warning" : r.status_color_token || "neutral"
+                          }
+                        />
+                      </div>
+                      <div
+                        className="font-mono-meta"
+                        style={{
+                          fontSize: 12,
+                          color: r.contract_value
+                            ? "var(--cl-text-secondary)"
+                            : "var(--cl-text-muted)",
+                        }}
+                      >
+                        {r.contract_value
+                          ? formatCurrency(r.contract_value, r.currency || "INR")
+                          : "No value"}
+                      </div>
+                    </Link>
+                  );
+                })}
+              </div>
+
               <div
                 className="cl-table-footer"
                 style={{ marginTop: "auto" }}

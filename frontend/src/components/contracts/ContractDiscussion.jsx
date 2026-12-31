@@ -909,37 +909,39 @@ export function ContractDiscussion({ contractId, documents = [] }) {
             gap: 10,
           }}
         >
-          <Segmented
-            value={visibility}
-            onChange={(v) => {
-              setVisibility(v);
-              setReplyTo(null);
-              setPinIndex(0);
-              prevCountRef.current = 0;
-            }}
-            options={[
-              {
-                value: "internal",
-                label: (
-                  <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                    <Lock size={13} /> Internal Only
-                  </span>
-                ),
-              },
-              {
-                value: "external",
-                label: (
-                  <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                    <Users size={13} /> External
-                  </span>
-                ),
-              },
-              {
-                value: "document_comment",
-                label: "Doc Comments",
-              },
-            ]}
-          />
+          <div className="cl-segmented-scroll">
+            <Segmented
+              value={visibility}
+              onChange={(v) => {
+                setVisibility(v);
+                setReplyTo(null);
+                setPinIndex(0);
+                prevCountRef.current = 0;
+              }}
+              options={[
+                {
+                  value: "internal",
+                  label: (
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                      <Lock size={13} /> Internal Only
+                    </span>
+                  ),
+                },
+                {
+                  value: "external",
+                  label: (
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                      <Users size={13} /> External
+                    </span>
+                  ),
+                },
+                {
+                  value: "document_comment",
+                  label: "Doc Comments",
+                },
+              ]}
+            />
+          </div>
           {visibility === "document_comment" ? (
             <Select
               size="small"

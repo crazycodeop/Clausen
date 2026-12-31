@@ -69,7 +69,6 @@ function isPathActive(pathname, href) {
 export function AppNavbar() {
   const pathname = usePathname();
   const { isAuthenticated, isOwner, hasPermission } = useAuth();
-  const [drawerOpen, setDrawerOpen] = useState(false);
 
   const isDrafter =
     !isAuthenticated || isOwner || hasPermission("contracts:contract:write");
@@ -111,100 +110,116 @@ export function AppNavbar() {
   });
 
   return (
+    <nav className="cl-navbar cl-desktop-nav" aria-label="Primary navigation">
+      <AppContainer className="cl-navbar-row">
+        <div className="cl-nav-list">
+          <Link
+            href="/dashboard"
+            className={`cl-nav-link${isPathActive(pathname, "/dashboard") ? " is-active" : ""}`}
+            aria-current={isPathActive(pathname, "/dashboard") ? "page" : undefined}
+          >
+            <LayoutDashboard size={14} strokeWidth={1.85} />
+            <span>Dashboard</span>
+          </Link>
+
+          {isDrafter ? (
+            <>
+              <Link
+                href="/contracts"
+                className={`cl-nav-link${isPathActive(pathname, "/contracts") ? " is-active" : ""}`}
+                aria-current={isPathActive(pathname, "/contracts") ? "page" : undefined}
+              >
+                <FileText size={14} strokeWidth={1.85} />
+                <span>Contracts</span>
+              </Link>
+
+              <Dropdown
+                menu={renderDropdownMenu(WORK_ITEMS)}
+                trigger={["click", "hover"]}
+                placement="bottomLeft"
+              >
+                <button
+                  type="button"
+                  className={`cl-nav-link cl-nav-dropdown-btn${workActive ? " is-active" : ""}`}
+                >
+                  <Briefcase size={14} strokeWidth={1.85} />
+                  <span>Work</span>
+                  <ChevronDown size={12} style={{ opacity: 0.7 }} />
+                </button>
+              </Dropdown>
+
+              <Dropdown
+                menu={renderDropdownMenu(LIBRARY_ITEMS)}
+                trigger={["click", "hover"]}
+                placement="bottomLeft"
+              >
+                <button
+                  type="button"
+                  className={`cl-nav-link cl-nav-dropdown-btn${libActive ? " is-active" : ""}`}
+                >
+                  <FolderKanban size={14} strokeWidth={1.85} />
+                  <span>Libraries</span>
+                  <ChevronDown size={12} style={{ opacity: 0.7 }} />
+                </button>
+              </Dropdown>
+
+              <Link
+                href="/risk-compliance"
+                className={`cl-nav-link${isPathActive(pathname, "/risk-compliance") ? " is-active" : ""}`}
+                aria-current={isPathActive(pathname, "/risk-compliance") ? "page" : undefined}
+              >
+                <ShieldAlert size={14} strokeWidth={1.85} />
+                <span>Risk & Compliance</span>
+              </Link>
+
+              <Link
+                href="/counterparties"
+                className={`cl-nav-link${isPathActive(pathname, "/counterparties") ? " is-active" : ""}`}
+                aria-current={isPathActive(pathname, "/counterparties") ? "page" : undefined}
+              >
+                <Building2 size={14} strokeWidth={1.85} />
+                <span>Organizations</span>
+              </Link>
+
+              <Link
+                href="/reports"
+                className={`cl-nav-link${isPathActive(pathname, "/reports") ? " is-active" : ""}`}
+                aria-current={isPathActive(pathname, "/reports") ? "page" : undefined}
+              >
+                <BarChart3 size={14} strokeWidth={1.85} />
+                <span>Reports</span>
+              </Link>
+            </>
+          ) : null}
+        </div>
+      </AppContainer>
+    </nav>
+  );
+}
+
+/**
+ * Rendered OUTSIDE sticky `.cl-chrome` so `position: fixed; bottom: 0`
+ * is anchored directly to the viewport on every mobile browser.
+ */
+export function AppMobileNav() {
+  const pathname = usePathname();
+  const { isAuthenticated, isOwner, hasPermission } = useAuth();
+  const [drawerOpen, setDrawerOpen] = useState(false);
+
+  const isDrafter =
+    !isAuthenticated || isOwner || hasPermission("contracts:contract:write");
+
+  return (
     <>
-      {/* Desktop / Tablet Primary Navigation */}
-      <nav className="cl-navbar cl-desktop-nav" aria-label="Primary navigation">
-        <AppContainer className="cl-navbar-row">
-          <div className="cl-nav-list">
-            <Link
-              href="/dashboard"
-              className={`cl-nav-link${isPathActive(pathname, "/dashboard") ? " is-active" : ""}`}
-              aria-current={isPathActive(pathname, "/dashboard") ? "page" : undefined}
-            >
-              <LayoutDashboard size={14} strokeWidth={1.85} />
-              <span>Dashboard</span>
-            </Link>
-
-            {isDrafter ? (
-              <>
-                <Link
-                  href="/contracts"
-                  className={`cl-nav-link${isPathActive(pathname, "/contracts") ? " is-active" : ""}`}
-                  aria-current={isPathActive(pathname, "/contracts") ? "page" : undefined}
-                >
-                  <FileText size={14} strokeWidth={1.85} />
-                  <span>Contracts</span>
-                </Link>
-
-                <Dropdown
-                  menu={renderDropdownMenu(WORK_ITEMS)}
-                  trigger={["click", "hover"]}
-                  placement="bottomLeft"
-                >
-                  <button
-                    type="button"
-                    className={`cl-nav-link cl-nav-dropdown-btn${workActive ? " is-active" : ""}`}
-                  >
-                    <Briefcase size={14} strokeWidth={1.85} />
-                    <span>Work</span>
-                    <ChevronDown size={12} style={{ opacity: 0.7 }} />
-                  </button>
-                </Dropdown>
-
-                <Dropdown
-                  menu={renderDropdownMenu(LIBRARY_ITEMS)}
-                  trigger={["click", "hover"]}
-                  placement="bottomLeft"
-                >
-                  <button
-                    type="button"
-                    className={`cl-nav-link cl-nav-dropdown-btn${libActive ? " is-active" : ""}`}
-                  >
-                    <FolderKanban size={14} strokeWidth={1.85} />
-                    <span>Libraries</span>
-                    <ChevronDown size={12} style={{ opacity: 0.7 }} />
-                  </button>
-                </Dropdown>
-
-                <Link
-                  href="/risk-compliance"
-                  className={`cl-nav-link${isPathActive(pathname, "/risk-compliance") ? " is-active" : ""}`}
-                  aria-current={isPathActive(pathname, "/risk-compliance") ? "page" : undefined}
-                >
-                  <ShieldAlert size={14} strokeWidth={1.85} />
-                  <span>Risk & Compliance</span>
-                </Link>
-
-                <Link
-                  href="/counterparties"
-                  className={`cl-nav-link${isPathActive(pathname, "/counterparties") ? " is-active" : ""}`}
-                  aria-current={isPathActive(pathname, "/counterparties") ? "page" : undefined}
-                >
-                  <Building2 size={14} strokeWidth={1.85} />
-                  <span>Organizations</span>
-                </Link>
-
-                <Link
-                  href="/reports"
-                  className={`cl-nav-link${isPathActive(pathname, "/reports") ? " is-active" : ""}`}
-                  aria-current={isPathActive(pathname, "/reports") ? "page" : undefined}
-                >
-                  <BarChart3 size={14} strokeWidth={1.85} />
-                  <span>Reports</span>
-                </Link>
-              </>
-            ) : null}
-          </div>
-        </AppContainer>
-      </nav>
-
-      {/* Dedicated Mobile Bottom Navigation Bar (< 768px) */}
-      <nav className="cl-mobile-bottom-nav" aria-label="Mobile navigation">
+      <nav
+        className={`cl-mobile-bottom-nav${isDrafter ? "" : " is-compact"}`}
+        aria-label="Mobile navigation"
+      >
         <Link
           href="/dashboard"
           className={`cl-mobile-tab${isPathActive(pathname, "/dashboard") ? " is-active" : ""}`}
         >
-          <LayoutDashboard size={19} strokeWidth={1.8} />
+          <LayoutDashboard size={20} strokeWidth={1.8} />
           <span>Home</span>
         </Link>
         {isDrafter ? (
@@ -213,14 +228,14 @@ export function AppNavbar() {
               href="/contracts"
               className={`cl-mobile-tab${isPathActive(pathname, "/contracts") ? " is-active" : ""}`}
             >
-              <FileText size={19} strokeWidth={1.8} />
+              <FileText size={20} strokeWidth={1.8} />
               <span>Contracts</span>
             </Link>
             <Link
               href="/obligations"
               className={`cl-mobile-tab${isPathActive(pathname, "/obligations") ? " is-active" : ""}`}
             >
-              <CheckSquare size={19} strokeWidth={1.8} />
+              <CheckSquare size={20} strokeWidth={1.8} />
               <span>Obligations</span>
             </Link>
             <button
@@ -228,7 +243,7 @@ export function AppNavbar() {
               className={`cl-mobile-tab${drawerOpen ? " is-active" : ""}`}
               onClick={() => setDrawerOpen(true)}
             >
-              <Menu size={19} strokeWidth={1.8} />
+              <Menu size={20} strokeWidth={1.8} />
               <span>More</span>
             </button>
           </>
@@ -237,23 +252,24 @@ export function AppNavbar() {
             href="/settings"
             className={`cl-mobile-tab${isPathActive(pathname, "/settings") ? " is-active" : ""}`}
           >
-            <Settings size={19} strokeWidth={1.8} />
+            <Settings size={20} strokeWidth={1.8} />
             <span>Settings</span>
           </Link>
         )}
       </nav>
 
-      {/* Mobile Full Grouped Navigation Drawer */}
       <Drawer
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         placement="right"
         title="Navigation"
         closeIcon={<X size={16} />}
-        size="default"
-        styles={{ body: { padding: "12px 16px 28px" } }}
+        styles={{
+          wrapper: { maxWidth: "min(320px, 88vw)" },
+          body: { padding: "12px 16px 32px" },
+        }}
       >
-        <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
           <div>
             <div className="cl-drawer-section-label">Work Management</div>
             <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
@@ -267,7 +283,7 @@ export function AppNavbar() {
                     className={`cl-drawer-link${active ? " is-active" : ""}`}
                     onClick={() => setDrawerOpen(false)}
                   >
-                    <Icon size={16} />
+                    <Icon size={17} />
                     <span>{item.label}</span>
                   </Link>
                 );
@@ -288,7 +304,7 @@ export function AppNavbar() {
                     className={`cl-drawer-link${active ? " is-active" : ""}`}
                     onClick={() => setDrawerOpen(false)}
                   >
-                    <Icon size={16} />
+                    <Icon size={17} />
                     <span>{item.label}</span>
                   </Link>
                 );
@@ -315,7 +331,7 @@ export function AppNavbar() {
                     className={`cl-drawer-link${active ? " is-active" : ""}`}
                     onClick={() => setDrawerOpen(false)}
                   >
-                    <Icon size={16} />
+                    <Icon size={17} />
                     <span>{item.label}</span>
                   </Link>
                 );

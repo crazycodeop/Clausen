@@ -107,12 +107,15 @@ export function DataTable({
           </div>
 
           <div
+            className="cl-dt-toolbar-right"
             style={{
               display: "flex",
               flexWrap: "wrap",
               alignItems: "center",
               gap: 8,
-              flexShrink: 0,
+              flex: "1 1 200px",
+              justifyContent: "flex-end",
+              minWidth: 0,
             }}
           >
             {toolbarRight}
@@ -123,7 +126,8 @@ export function DataTable({
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={searchPlaceholder}
                 prefix={<Search size={14} style={{ color: "var(--cl-text-muted)" }} />}
-                style={{ width: 256, maxWidth: "100%" }}
+                className="cl-dt-search"
+                style={{ width: "100%", maxWidth: 260, minWidth: 160 }}
               />
             ) : null}
             {selectable && selectedRows.length > 0 && bulkActions ? (
@@ -147,42 +151,43 @@ export function DataTable({
         </div>
       ) : null}
 
-      <Table
-        columns={antColumns}
-        dataSource={keyedRows}
-        loading={loading}
-        rowKey="__cl_row_key"
-        scroll={{ x: true }}
-        size="middle"
-        rowSelection={
-          selectable
-            ? {
-                selectedRowKeys,
-                onChange: (keys) => setSelectedRowKeys(keys.map(String)),
-              }
-            : undefined
-        }
-        pagination={
-          paginated
-            ? {
-                pageSize,
-                showSizeChanger: false,
-                hideOnSinglePage: true,
-                showTotal: (total, range) =>
-                  `Showing ${range[0]}–${range[1]} of ${total}`,
-              }
-            : false
-        }
-        locale={{
-          emptyText: (
-            <EmptyState
-              title={emptyTitle}
-              description={emptyDescription}
-              action={emptyAction}
-            />
-          ),
-        }}
-      />
+      {!loading && keyedRows.length === 0 ? (
+        <div style={{ padding: "28px 16px" }}>
+          <EmptyState
+            title={emptyTitle}
+            description={emptyDescription}
+            action={emptyAction}
+          />
+        </div>
+      ) : (
+        <Table
+          columns={antColumns}
+          dataSource={keyedRows}
+          loading={loading}
+          rowKey="__cl_row_key"
+          scroll={{ x: true }}
+          size="middle"
+          rowSelection={
+            selectable
+              ? {
+                  selectedRowKeys,
+                  onChange: (keys) => setSelectedRowKeys(keys.map(String)),
+                }
+              : undefined
+          }
+          pagination={
+            paginated
+              ? {
+                  pageSize,
+                  showSizeChanger: false,
+                  hideOnSinglePage: true,
+                  showTotal: (total, range) =>
+                    `Showing ${range[0]}–${range[1]} of ${total}`,
+                }
+              : false
+          }
+        />
+      )}
 
       {showFooterSummary && (!paginated || filteredRows.length <= pageSize) && filteredRows.length > 0 ? (
         <div className="cl-table-footer">
