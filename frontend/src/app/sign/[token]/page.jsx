@@ -369,7 +369,7 @@ export default function ExternalSigningPortalPage({ params }) {
                         gap: 10,
                       }}
                     >
-                      <ShieldAlert size={34} style={{ color: accentColor }} />
+                      <ShieldAlert size={34} style={{ color: primaryColor }} />
                       <h2 style={{ fontSize: 16, fontWeight: 600, margin: 0 }}>
                         Email verification required to view this agreement
                       </h2>

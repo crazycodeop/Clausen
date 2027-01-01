@@ -150,6 +150,7 @@ a:hover {
    Global Application Shell (Single Shared Container Across All 4 Regions)
    Header, Navigation, Main Body, and Footer ALWAYS share exact left/right edges
    ============================================================================ */
+.ant-layout.cl-shell,
 .cl-shell {
   min-height: 100vh;
   min-height: 100dvh;

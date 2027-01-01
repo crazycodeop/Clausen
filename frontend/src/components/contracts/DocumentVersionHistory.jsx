@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Alert, Button, Card, Input, Modal, Select, Space } from "antd";
+import { Alert, Button, Card, Input, Modal, Space } from "antd";
 import {
   Copy,
   Download,
@@ -15,6 +15,7 @@ import {
   Sparkles,
   X,
 } from "lucide-react";
+import { CompareVersionsModal } from "@/components/contracts/CompareVersionsModal";
 import { StatusBadge } from "@/components/status-badge";
 import { useToast } from "@/components/toast-provider";
 import { useAuth } from "@/context/AuthContext";
@@ -56,8 +57,6 @@ export function DocumentVersionHistory({
   const [compareOpen, setCompareOpen] = useState(false);
   const [compareFrom, setCompareFrom] = useState(1);
   const [compareTo, setCompareTo] = useState(2);
-  const [compareResult, setCompareResult] = useState(null);
-  const [comparing, setComparing] = useState(false);
   const [summarizingId, setSummarizingId] = useState(null);
   const [watchingWebDav, setWatchingWebDav] = useState(false);
   const lastVersionRef = useRef(currentVersionNumber || 0);
@@ -242,7 +241,6 @@ export function DocumentVersionHistory({
                 const nums = versions.map((x) => x.version_number).sort((a, b) => a - b);
                 setCompareFrom(nums[nums.length - 2] || nums[0]);
                 setCompareTo(nums[nums.length - 1]);
-                setCompareResult(null);
                 setCompareOpen(true);
               }}
             >
@@ -441,122 +439,14 @@ export function DocumentVersionHistory({
         ) : null}
       </Modal>
 
-      <Modal
+      <CompareVersionsModal
         open={compareOpen}
-        onCancel={() => setCompareOpen(false)}
-        title="Compare document versions"
-        width={760}
-        closeIcon={<X size={16} />}
-        footer={[
-          <Button key="close" onClick={() => setCompareOpen(false)}>
-            Close
-          </Button>,
-        ]}
-      >
-        <Space wrap style={{ marginBottom: 14 }}>
-          <Select
-            style={{ width: 100 }}
-            value={compareFrom}
-            onChange={(val) => setCompareFrom(Number(val))}
-            options={versions.map((ver) => ({
-              value: ver.version_number,
-              label: `v${ver.version_number}`,
-            }))}
-          />
-          <span style={{ fontSize: 13, color: "var(--cl-text-muted)" }}>to</span>
-          <Select
-            style={{ width: 100 }}
-            value={compareTo}
-            onChange={(val) => setCompareTo(Number(val))}
-            options={versions.map((ver) => ({
-              value: ver.version_number,
-              label: `v${ver.version_number}`,
-            }))}
-          />
-          <Button
-            type="primary"
-            loading={comparing}
-            onClick={async () => {
-              setComparing(true);
-              try {
-                const res = await apiRequest(
-                  `/documents/${documentId}/compare?from_version=${compareFrom}&to_version=${compareTo}`
-                );
-                setCompareResult(res);
-              } catch (err) {
-                notify({
-                  title: "Comparison failed",
-                  description: err.message,
-                  tone: "danger",
-                });
-              } finally {
-                setComparing(false);
-              }
-            }}
-          >
-            Run Diff
-          </Button>
-        </Space>
-
-        {compareResult ? (
-          <div>
-            <Space style={{ marginBottom: 8 }}>
-              <StatusBadge tone="success">+{compareResult.additions} added</StatusBadge>
-              <StatusBadge tone="danger">−{compareResult.deletions} removed</StatusBadge>
-            </Space>
-            <div
-              className="font-mono-meta"
-              style={{
-                border: "1px solid var(--cl-border)",
-                borderRadius: 6,
-                background: "var(--cl-surface-subtle)",
-                padding: 8,
-                maxHeight: 360,
-                overflowY: "auto",
-              }}
-            >
-              {(compareResult.hunks || []).length === 0 ? (
-                <div style={{ textAlign: "center", padding: 24, color: "var(--cl-text-muted)" }}>
-                  No differences detected.
-                </div>
-              ) : (
-                (compareResult.hunks || []).map((h, i) => (
-                  <div key={i}>
-                    {h.op === "delete" || h.op === "replace"
-                      ? (h.from_lines || []).map((ln, idx) => (
-                          <div
-                            key={`f-${idx}`}
-                            style={{
-                              background: "rgba(185, 28, 28, 0.12)",
-                              color: "#b91c1c",
-                              padding: "1px 8px",
-                            }}
-                          >
-                            − {ln}
-                          </div>
-                        ))
-                      : null}
-                    {h.op === "insert" || h.op === "replace"
-                      ? (h.to_lines || []).map((ln, idx) => (
-                          <div
-                            key={`t-${idx}`}
-                            style={{
-                              background: "rgba(4, 120, 87, 0.12)",
-                              color: "#047857",
-                              padding: "1px 8px",
-                            }}
-                          >
-                            + {ln}
-                          </div>
-                        ))
-                      : null}
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
-        ) : null}
-      </Modal>
+        onClose={() => setCompareOpen(false)}
+        documentId={documentId}
+        versions={versions}
+        initialFrom={compareFrom}
+        initialTo={compareTo}
+      />
     </Card>
   );
 }

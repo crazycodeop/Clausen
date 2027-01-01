@@ -9,7 +9,9 @@ export function AppFooter() {
       <AppContainer className="cl-footer-row">
         <div className="cl-footer-left">
           <span className="cl-footer-brand">Clausen</span>
-          <span className="cl-tabular">© {new Date().getFullYear()} Clausen</span>
+          <span className="cl-tabular" suppressHydrationWarning>
+            © {new Date().getFullYear()} Clausen
+          </span>
         </div>
         <div className="cl-footer-links">
           <Link href="/" className="cl-footer-link">

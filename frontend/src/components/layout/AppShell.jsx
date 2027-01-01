@@ -35,7 +35,7 @@ export function AppShell({ children }) {
 
   return (
     <>
-      <Layout className="cl-shell">
+      <Layout className="cl-shell" style={{ minHeight: "100vh" }}>
         <div className="cl-chrome">
           <AppHeader />
           <AppNavbar />

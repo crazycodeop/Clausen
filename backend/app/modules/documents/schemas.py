@@ -99,19 +99,50 @@ class PreviewPdfUrlResponse(BaseModel):
     expires_in_seconds: int = 300
 
 
+class WordDiffToken(BaseModel):
+    op: str
+    text: str
+
+
 class DiffHunk(BaseModel):
     op: str
     from_lines: list[str]
     to_lines: list[str]
+    word_diffs: list[list[WordDiffToken]] = Field(default_factory=list)
+
+
+class FormatChangeDetail(BaseModel):
+    property: str
+    label: str
+    from_value: str
+    to_value: str
+
+
+class FormatChangeFinding(BaseModel):
+    scope: str
+    kind: str
+    snippet: str
+    changes: list[FormatChangeDetail] = Field(default_factory=list)
 
 
 class DocumentCompareResponse(BaseModel):
     document_id: UUID
     from_version: int
     to_version: int
+    from_version_id: UUID | None = None
+    to_version_id: UUID | None = None
+    from_filename: str | None = None
+    to_filename: str | None = None
+    from_pdf_url: str | None = None
+    to_pdf_url: str | None = None
+    from_page_count: int | None = None
+    to_page_count: int | None = None
     additions: int
     deletions: int
+    format_changes_count: int = 0
     hunks: list[DiffHunk]
+    format_changes: list[FormatChangeFinding] = Field(default_factory=list)
+    asset_changes: list[str] = Field(default_factory=list)
 
 
 class DocumentCommentCreateRequest(BaseModel):

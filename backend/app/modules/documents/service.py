@@ -20,8 +20,11 @@ from app.modules.documents.models import (
     DocumentComment,
     DocumentVersion,
 )
+from app.modules.documents.diff_engine import (
+    build_rich_text_diff,
+    diff_docx_formatting,
+)
 from app.modules.documents.processor import (
-    build_redline_diff,
     compute_sha256,
     extract_text_and_pages,
 )
@@ -36,10 +39,13 @@ from app.modules.documents.schemas import (
     DocumentUpdateRequest,
     DocumentVersionItem,
     DownloadUrlResponse,
+    FormatChangeDetail,
+    FormatChangeFinding,
     NewVersionUploadIntentRequest,
     PreviewPdfUrlResponse,
     UploadIntentRequest,
     UploadIntentResponse,
+    WordDiffToken,
 )
 from app.modules.organizations.models import Organization
 from app.modules.rbac.deps import ensure_resource_permission
@@ -817,6 +823,10 @@ async def compare_versions(
     from_version: int,
     to_version: int,
 ) -> DocumentCompareResponse:
+    from pathlib import Path
+
+    from app.modules.documents.pdf_render import ensure_version_rendered_pdf
+
     await _get_document_model(
         db, ctx=ctx, document_id=document_id, permission_code="documents:document:read"
     )
@@ -837,17 +847,101 @@ async def compare_versions(
     if from_version not in by_num or to_version not in by_num:
         raise NotFoundError("One or both document versions were not found.")
 
-    additions, deletions, hunks = build_redline_diff(
-        by_num[from_version].extracted_text or "",
-        by_num[to_version].extracted_text or "",
+    from_ver = by_num[from_version]
+    to_ver = by_num[to_version]
+
+    # 1. Word-level + line-level text diff
+    additions, deletions, hunks = build_rich_text_diff(
+        from_ver.extracted_text or "",
+        to_ver.extracted_text or "",
     )
+
+    # 2. OOXML formatting & media diff (when both versions are DOCX)
+    format_changes_raw: list[dict] = []
+    asset_changes: list[str] = []
+    from_is_docx = (
+        from_ver.mime_type
+        == "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        or (from_ver.original_filename or "").lower().endswith(".docx")
+    )
+    to_is_docx = (
+        to_ver.mime_type
+        == "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        or (to_ver.original_filename or "").lower().endswith(".docx")
+    )
+    if from_is_docx and to_is_docx:
+        try:
+            from_bytes, to_bytes = await asyncio.gather(
+                asyncio.to_thread(_read_s3_object, from_ver.storage_bucket, from_ver.storage_key),
+                asyncio.to_thread(_read_s3_object, to_ver.storage_bucket, to_ver.storage_key),
+            )
+            format_changes_raw, asset_changes = await asyncio.to_thread(
+                diff_docx_formatting, from_bytes, to_bytes
+            )
+        except Exception:
+            format_changes_raw, asset_changes = [], []
+
+    # 3. Canonical rendered PDF presigned URLs for pixel-accurate visual compare
+    from_pdf_url: str | None = None
+    to_pdf_url: str | None = None
+    db_dirty = False
+    for label, ver in (("from", from_ver), ("to", to_ver)):
+        if ver.upload_status != "uploaded":
+            continue
+        try:
+            pdf_bytes = await ensure_version_rendered_pdf(db, ver, force=False)
+            if pdf_bytes is not None:
+                db_dirty = True
+                target_key = (
+                    ver.rendered_pdf_key if ver.rendered_pdf_status == "ready" else ver.storage_key
+                )
+                stem = Path(ver.original_filename or "document").stem or "document"
+                pdf_url = await asyncio.to_thread(
+                    _generate_presigned_get, target_key, f"{stem}.pdf", "application/pdf"
+                )
+                if label == "from":
+                    from_pdf_url = pdf_url
+                else:
+                    to_pdf_url = pdf_url
+        except Exception:
+            pass
+    if db_dirty:
+        await db.commit()
+
     return DocumentCompareResponse(
         document_id=document_id,
         from_version=from_version,
         to_version=to_version,
+        from_version_id=from_ver.id,
+        to_version_id=to_ver.id,
+        from_filename=from_ver.original_filename,
+        to_filename=to_ver.original_filename,
+        from_pdf_url=from_pdf_url,
+        to_pdf_url=to_pdf_url,
+        from_page_count=from_ver.rendered_pdf_page_count or from_ver.page_count,
+        to_page_count=to_ver.rendered_pdf_page_count or to_ver.page_count,
         additions=additions,
         deletions=deletions,
-        hunks=[DiffHunk(**h) for h in hunks],
+        format_changes_count=len(format_changes_raw) + len(asset_changes),
+        hunks=[
+            DiffHunk(
+                op=h["op"],
+                from_lines=h["from_lines"],
+                to_lines=h["to_lines"],
+                word_diffs=[[WordDiffToken(**tok) for tok in line_toks] for line_toks in h.get("word_diffs", [])],
+            )
+            for h in hunks
+        ],
+        format_changes=[
+            FormatChangeFinding(
+                scope=f["scope"],
+                kind=f["kind"],
+                snippet=f["snippet"],
+                changes=[FormatChangeDetail(**c) for c in f["changes"]],
+            )
+            for f in format_changes_raw
+        ],
+        asset_changes=asset_changes,
     )
 
 
