@@ -1,8 +1,8 @@
 import secrets
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, Header
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -55,7 +55,7 @@ async def run_drain_cycle(db: AsyncSession) -> dict[str, int]:
             mark_job_failed(job, str(exc))
             jobs_failed += 1
 
-    # 2. Retry pending/failed email outbox events
+    # 2. Retry pending/failed email outbox events with row-level lock to prevent duplicate sends
     pending_events = (
         (
             await db.execute(
@@ -65,6 +65,7 @@ async def run_drain_cycle(db: AsyncSession) -> dict[str, int]:
                     OutboxEvent.next_attempt_at <= now,
                     OutboxEvent.retry_count < 3,
                 )
+                .with_for_update(skip_locked=True)
                 .limit(25)
             )
         )
@@ -88,9 +89,12 @@ async def run_drain_cycle(db: AsyncSession) -> dict[str, int]:
                 outbox_processed += 1
             else:
                 evt.retry_count += 1
-                evt.last_error = err
+                evt.last_error = str(err)[:500]
                 if evt.retry_count >= 3:
                     evt.status = "dead_letter"
+                else:
+                    # Exponential backoff: 2m, 4m
+                    evt.next_attempt_at = now + timedelta(minutes=2**evt.retry_count)
 
     # 3. Per-organization renewal sweeps and approval SLA escalations
     org_ids = (
@@ -135,6 +139,8 @@ async def run_drain_cycle(db: AsyncSession) -> dict[str, int]:
                 escalations_sent += 1
             req.escalated_at = now
 
+    # Always reset tenant context after sweeping organizations so pooled connections stay clean
+    await db.execute(text("SELECT set_config('app.current_organization_id', '', true)"))
     await db.commit()
     return {
         "jobs_completed": jobs_completed,

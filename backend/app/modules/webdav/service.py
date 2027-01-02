@@ -23,7 +23,7 @@ from app.modules.auth.models import User
 from app.modules.documents.models import Document, DocumentVersion
 from app.modules.documents.processor import extract_text_and_pages
 from app.modules.documents.service import _build_storage_key, _sanitize_filename
-from app.modules.organizations.models import Organization
+from app.modules.organizations.models import Organization, OrganizationMembership
 from app.modules.rbac.deps import ensure_resource_permission
 from app.modules.webdav.models import WebDavEditToken, WebDavLock
 
@@ -303,8 +303,22 @@ async def resolve_edit_token(
         raise NotFoundError("Document version unavailable.")
 
     user = await db.get(User, token_row.user_id)
-    if not user:
-        raise AuthenticationError("User account not found.")
+    if not user or not user.is_active:
+        raise AuthenticationError("User account is inactive or missing.")
+
+    membership = (
+        await db.execute(
+            select(OrganizationMembership).where(
+                OrganizationMembership.organization_id == token_row.organization_id,
+                OrganizationMembership.user_id == user.id,
+                OrganizationMembership.status == "active",
+            )
+        )
+    ).scalar_one_or_none()
+    if not membership:
+        raise AuthorizationError(
+            "Active organization membership is required to access this document."
+        )
 
     return token_row, doc, ver, user
 
@@ -420,6 +434,10 @@ async def save_webdav_put(
     """
     if not token_row.can_write:
         raise AuthorizationError("Read only editing link cannot save changes.")
+    if doc.document_type == "executed_contract":
+        raise AuthorizationError(
+            "Executed contract documents are immutable and cannot be overwritten via WebDAV."
+        )
     if not data:
         raise AppError(
             "Refusing to save an empty document.",

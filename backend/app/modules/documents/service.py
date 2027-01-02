@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import re
 from datetime import UTC, datetime
 from uuid import UUID
@@ -21,14 +22,16 @@ from app.modules.documents.models import (
     DocumentVersion,
 )
 from app.modules.documents.diff_engine import (
-    build_rich_text_diff,
-    diff_docx_formatting,
+    DocxParseError,
+    build_rich_text_diff_detailed,
+    diff_docx_formatting_detailed,
 )
 from app.modules.documents.processor import (
     compute_sha256,
     extract_text_and_pages,
 )
 from app.modules.documents.schemas import (
+    ComparisonEngineError,
     DiffHunk,
     DocumentAnnotationCreateRequest,
     DocumentAnnotationItem,
@@ -50,6 +53,9 @@ from app.modules.documents.schemas import (
 from app.modules.organizations.models import Organization
 from app.modules.rbac.deps import ensure_resource_permission
 
+logger = logging.getLogger(__name__)
+MAX_COMPARE_PDF_PAGES_WARNING = 100
+
 ALLOWED_MIME_TYPES = frozenset(
     {
         "application/pdf",
@@ -66,7 +72,10 @@ ALLOWED_MIME_TYPES = frozenset(
 
 
 def _sanitize_filename(filename: str) -> str:
-    cleaned = re.sub(r"[^A-Za-z0-9._-]+", "_", filename.strip())
+    # Strip any directory segments before sanitizing characters (path traversal guard)
+    base = filename.replace("\\", "/").split("/")[-1].strip()
+    cleaned = re.sub(r"[^A-Za-z0-9._-]+", "_", base).lstrip(".")
+    cleaned = re.sub(r"\.{2,}", ".", cleaned)
     return cleaned[:160] or "document.bin"
 
 
@@ -850,15 +859,79 @@ async def compare_versions(
     from_ver = by_num[from_version]
     to_ver = by_num[to_version]
 
-    # 1. Word-level + line-level text diff
-    additions, deletions, hunks = build_rich_text_diff(
-        from_ver.extracted_text or "",
-        to_ver.extracted_text or "",
-    )
+    warnings: list[str] = []
+    errors: list[ComparisonEngineError] = []
 
-    # 2. OOXML formatting & media diff (when both versions are DOCX)
+    if from_ver.upload_status != "uploaded":
+        errors.append(
+            ComparisonEngineError(
+                engine="visual",
+                code="VERSION_NOT_UPLOADED",
+                message=f"Version v{from_ver.version_number} upload is incomplete.",
+                version_number=from_ver.version_number,
+                recoverable=False,
+            )
+        )
+    if to_ver.upload_status != "uploaded":
+        errors.append(
+            ComparisonEngineError(
+                engine="visual",
+                code="VERSION_NOT_UPLOADED",
+                message=f"Version v{to_ver.version_number} upload is incomplete.",
+                version_number=to_ver.version_number,
+                recoverable=False,
+            )
+        )
+
+    # 1. Word/line/paragraph text diff (never silently swallowed)
+    text_status = "completed"
+    text_res: dict = {
+        "added_lines": 0,
+        "removed_lines": 0,
+        "added_words": 0,
+        "removed_words": 0,
+        "changed_paragraphs": 0,
+        "hunks": [],
+        "truncated": False,
+        "warnings": [],
+    }
+    try:
+        from_text = from_ver.extracted_text
+        to_text = to_ver.extracted_text
+        if from_text is None or to_text is None:
+            warnings.append(
+                "One or both versions have no extracted text yet; text diff may be incomplete."
+            )
+            text_status = "partial"
+        text_res = build_rich_text_diff_detailed(from_text or "", to_text or "")
+        warnings.extend(text_res.get("warnings") or [])
+        if text_res.get("truncated"):
+            text_status = "partial"
+    except Exception:
+        logger.exception(
+            "Text comparison failed for document %s (v%s vs v%s)",
+            document_id,
+            from_version,
+            to_version,
+        )
+        text_status = "failed"
+        errors.append(
+            ComparisonEngineError(
+                engine="text",
+                code="TEXT_DIFF_FAILED",
+                message="Text comparison could not be completed for these versions.",
+                recoverable=True,
+            )
+        )
+
+    # 2. Effective OOXML formatting, table, structure, tracked changes & media diff
+    formatting_status = "unavailable"
+    formatting_truncated = False
     format_changes_raw: list[dict] = []
     asset_changes: list[str] = []
+    structure_changes: list[str] = []
+    tracked_changes: list[str] = []
+
     from_is_docx = (
         from_ver.mime_type
         == "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
@@ -870,43 +943,172 @@ async def compare_versions(
         or (to_ver.original_filename or "").lower().endswith(".docx")
     )
     if from_is_docx and to_is_docx:
-        try:
-            from_bytes, to_bytes = await asyncio.gather(
-                asyncio.to_thread(_read_s3_object, from_ver.storage_bucket, from_ver.storage_key),
-                asyncio.to_thread(_read_s3_object, to_ver.storage_bucket, to_ver.storage_key),
-            )
-            format_changes_raw, asset_changes = await asyncio.to_thread(
-                diff_docx_formatting, from_bytes, to_bytes
-            )
-        except Exception:
-            format_changes_raw, asset_changes = [], []
+        if from_ver.upload_status != "uploaded" or to_ver.upload_status != "uploaded":
+            formatting_status = "unavailable"
+            warnings.append("Formatting comparison skipped because one version is not uploaded.")
+        else:
+            try:
+                from_bytes, to_bytes = await asyncio.gather(
+                    asyncio.to_thread(
+                        _read_s3_object, from_ver.storage_bucket, from_ver.storage_key
+                    ),
+                    asyncio.to_thread(
+                        _read_s3_object, to_ver.storage_bucket, to_ver.storage_key
+                    ),
+                )
+                fmt_res = await asyncio.to_thread(
+                    diff_docx_formatting_detailed, from_bytes, to_bytes
+                )
+                format_changes_raw = fmt_res["format_changes"]
+                asset_changes = fmt_res["asset_changes"]
+                structure_changes = fmt_res["structure_changes"]
+                tracked_changes = fmt_res["tracked_changes"]
+                formatting_truncated = bool(fmt_res.get("truncated"))
+                warnings.extend(fmt_res.get("warnings") or [])
+                formatting_status = "partial" if formatting_truncated else "completed"
+            except DocxParseError as exc:
+                logger.warning(
+                    "DOCX formatting parse failed for document %s (v%s vs v%s): %s",
+                    document_id,
+                    from_version,
+                    to_version,
+                    exc,
+                )
+                formatting_status = "failed"
+                errors.append(
+                    ComparisonEngineError(
+                        engine="formatting",
+                        code="DOCX_PARSE_FAILED",
+                        message=str(exc),
+                        recoverable=False,
+                    )
+                )
+            except Exception:
+                logger.exception(
+                    "DOCX formatting comparison failed for document %s (v%s vs v%s)",
+                    document_id,
+                    from_version,
+                    to_version,
+                )
+                formatting_status = "failed"
+                errors.append(
+                    ComparisonEngineError(
+                        engine="formatting",
+                        code="FORMATTING_DIFF_FAILED",
+                        message="Formatting comparison failed due to an internal error. Text and visual comparisons remain available.",
+                        recoverable=True,
+                    )
+                )
+    else:
+        formatting_status = "unavailable"
+        warnings.append(
+            "OOXML formatting comparison is available only when both versions are DOCX files."
+        )
 
     # 3. Canonical rendered PDF presigned URLs for pixel-accurate visual compare
     from_pdf_url: str | None = None
     to_pdf_url: str | None = None
+    visual_failed = False
+    visual_unavailable = False
     db_dirty = False
+
     for label, ver in (("from", from_ver), ("to", to_ver)):
         if ver.upload_status != "uploaded":
+            visual_unavailable = True
             continue
         try:
             pdf_bytes = await ensure_version_rendered_pdf(db, ver, force=False)
-            if pdf_bytes is not None:
-                db_dirty = True
-                target_key = (
-                    ver.rendered_pdf_key if ver.rendered_pdf_status == "ready" else ver.storage_key
+            if pdf_bytes is None:
+                visual_unavailable = True
+                warnings.append(
+                    f"Visual PDF preview is not supported for version v{ver.version_number} ({ver.original_filename or ver.mime_type})."
                 )
-                stem = Path(ver.original_filename or "document").stem or "document"
-                pdf_url = await asyncio.to_thread(
-                    _generate_presigned_get, target_key, f"{stem}.pdf", "application/pdf"
+                continue
+            db_dirty = True
+            target_key = (
+                ver.rendered_pdf_key if ver.rendered_pdf_status == "ready" else ver.storage_key
+            )
+            stem = Path(ver.original_filename or "document").stem or "document"
+            pdf_url = await asyncio.to_thread(
+                _generate_presigned_get, target_key, f"{stem}.pdf", "application/pdf"
+            )
+            if label == "from":
+                from_pdf_url = pdf_url
+            else:
+                to_pdf_url = pdf_url
+        except AppError as exc:
+            logger.warning(
+                "PDF render failed for document %s v%s: %s",
+                document_id,
+                ver.version_number,
+                exc.message,
+            )
+            visual_failed = True
+            db_dirty = True
+            errors.append(
+                ComparisonEngineError(
+                    engine="visual",
+                    code=exc.code or "PDF_RENDER_FAILED",
+                    message=f"Could not render PDF for v{ver.version_number}: {exc.message}",
+                    version_number=ver.version_number,
+                    recoverable=True,
                 )
-                if label == "from":
-                    from_pdf_url = pdf_url
-                else:
-                    to_pdf_url = pdf_url
+            )
         except Exception:
-            pass
+            logger.exception(
+                "Unexpected PDF render error for document %s v%s",
+                document_id,
+                ver.version_number,
+            )
+            visual_failed = True
+            db_dirty = True
+            errors.append(
+                ComparisonEngineError(
+                    engine="visual",
+                    code="PDF_RENDER_FAILED",
+                    message=f"Could not render PDF for v{ver.version_number}. Try retrying visual compare.",
+                    version_number=ver.version_number,
+                    recoverable=True,
+                )
+            )
+
     if db_dirty:
         await db.commit()
+
+    if from_pdf_url and to_pdf_url:
+        visual_status = "completed"
+        max_pages = max(
+            from_ver.rendered_pdf_page_count or from_ver.page_count or 0,
+            to_ver.rendered_pdf_page_count or to_ver.page_count or 0,
+        )
+        if max_pages > MAX_COMPARE_PDF_PAGES_WARNING:
+            warnings.append(
+                f"Large document ({max_pages} pages): visual scan runs progressively in the background."
+            )
+            visual_status = "partial"
+    elif visual_failed:
+        visual_status = "failed"
+    elif visual_unavailable:
+        visual_status = "unavailable"
+    else:
+        visual_status = "failed"
+
+    statuses = {text_status, formatting_status, visual_status}
+    if statuses == {"failed"}:
+        overall_status = "failed"
+    elif "failed" in statuses or "partial" in statuses:
+        overall_status = "partial"
+    elif "completed" in statuses:
+        overall_status = "completed"
+    else:
+        overall_status = "unavailable"
+
+    total_format_count = (
+        len(format_changes_raw)
+        + len(asset_changes)
+        + len(structure_changes)
+        + len(tracked_changes)
+    )
 
     return DocumentCompareResponse(
         document_id=document_id,
@@ -916,21 +1118,41 @@ async def compare_versions(
         to_version_id=to_ver.id,
         from_filename=from_ver.original_filename,
         to_filename=to_ver.original_filename,
+        from_mime_type=from_ver.mime_type,
+        to_mime_type=to_ver.mime_type,
         from_pdf_url=from_pdf_url,
         to_pdf_url=to_pdf_url,
         from_page_count=from_ver.rendered_pdf_page_count or from_ver.page_count,
         to_page_count=to_ver.rendered_pdf_page_count or to_ver.page_count,
-        additions=additions,
-        deletions=deletions,
-        format_changes_count=len(format_changes_raw) + len(asset_changes),
+        text_status=text_status,
+        formatting_status=formatting_status,
+        visual_status=visual_status,
+        overall_status=overall_status,
+        warnings=warnings,
+        errors=errors,
+        additions=text_res["added_lines"],
+        deletions=text_res["removed_lines"],
+        added_lines=text_res["added_lines"],
+        removed_lines=text_res["removed_lines"],
+        added_words=text_res["added_words"],
+        removed_words=text_res["removed_words"],
+        changed_paragraphs=text_res["changed_paragraphs"],
+        format_changes_count=total_format_count,
+        text_truncated=bool(text_res.get("truncated")),
+        formatting_truncated=formatting_truncated,
         hunks=[
             DiffHunk(
                 op=h["op"],
                 from_lines=h["from_lines"],
                 to_lines=h["to_lines"],
-                word_diffs=[[WordDiffToken(**tok) for tok in line_toks] for line_toks in h.get("word_diffs", [])],
+                word_diffs=[
+                    [WordDiffToken(**tok) for tok in line_toks]
+                    for line_toks in h.get("word_diffs", [])
+                ],
+                from_start_line=h.get("from_start_line"),
+                to_start_line=h.get("to_start_line"),
             )
-            for h in hunks
+            for h in text_res["hunks"]
         ],
         format_changes=[
             FormatChangeFinding(
@@ -941,6 +1163,8 @@ async def compare_versions(
             )
             for f in format_changes_raw
         ],
+        structure_changes=structure_changes,
+        tracked_changes=tracked_changes,
         asset_changes=asset_changes,
     )
 

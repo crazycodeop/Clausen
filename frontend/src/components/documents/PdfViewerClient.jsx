@@ -5,7 +5,7 @@ import * as pdfjsLib from "pdfjs-dist";
 import { Alert, Button, Space, Spin } from "antd";
 import { Download, ZoomIn, ZoomOut } from "lucide-react";
 
-pdfjsLib.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjsLib.version}/build/pdf.worker.min.mjs`;
+pdfjsLib.GlobalWorkerOptions.workerSrc = "/pdfjs/pdf.worker.min.mjs";
 
 export default function PdfViewerClient({
   url = null,

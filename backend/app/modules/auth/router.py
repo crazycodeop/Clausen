@@ -222,7 +222,7 @@ async def reset_password(
 
 class ChangePasswordRequest(BaseModel):
     current_password: str = Field(min_length=1, max_length=128)
-    new_password: str = Field(min_length=8, max_length=128)
+    new_password: str = Field(min_length=10, max_length=128)
 
 
 @router.post("/change-password")
@@ -231,11 +231,20 @@ async def change_password(
     auth: AuthContext = Depends(get_current_auth),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, str]:
-    """Allow any authenticated org user to change their password."""
-    from app.core.security import hash_password, verify_password
-    from app.modules.audit.service import record_audit_log
+    """Allow any authenticated org user to change their password and revoke other sessions."""
+    from datetime import UTC, datetime
 
-    if not auth.user.password_hash or not verify_password(
+    from sqlalchemy import update
+
+    from app.core.security import (
+        hash_password_async,
+        validate_password_policy,
+        verify_password_async,
+    )
+    from app.modules.audit.service import record_audit_log
+    from app.modules.auth.models import UserSession
+
+    if not auth.user.password_hash or not await verify_password_async(
         payload.current_password, auth.user.password_hash
     ):
         raise AppError(
@@ -249,7 +258,22 @@ async def change_password(
             code="PASSWORD_UNCHANGED",
             status_code=400,
         )
-    auth.user.password_hash = hash_password(payload.new_password)
+    validate_password_policy(payload.new_password)
+    auth.user.password_hash = await hash_password_async(payload.new_password)
+
+    # Revoke all OTHER active sessions so stolen refresh/access tokens stop working immediately.
+    now = datetime.now(UTC)
+    revoked_res = await db.execute(
+        update(UserSession)
+        .where(
+            UserSession.user_id == auth.user.id,
+            UserSession.id != auth.session.id,
+            UserSession.revoked_at.is_(None),
+        )
+        .values(revoked_at=now)
+    )
+    revoked_count = int(revoked_res.rowcount or 0)
+
     await record_audit_log(
         db,
         action="auth.password.changed",
@@ -259,9 +283,16 @@ async def change_password(
         ip_address=auth.ip_address,
         user_agent=auth.user_agent,
         request_id=auth.request_id,
+        metadata={"other_sessions_revoked": revoked_count},
     )
     await db.commit()
-    return {"message": "Password updated successfully."}
+    return {
+        "message": (
+            f"Password updated successfully. {revoked_count} other session(s) signed out."
+            if revoked_count
+            else "Password updated successfully."
+        )
+    }
 
 
 @router.get("/oauth/google/start")

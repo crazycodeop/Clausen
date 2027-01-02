@@ -99,7 +99,6 @@ export default function HomePage() {
         <section className="cl-pub-section cl-pub-hero-wrap">
           <div className="cl-pub-container cl-pub-hero-grid">
             <div style={{ minWidth: 0 }}>
-              <span className="cl-pub-eyebrow">Enterprise CLM</span>
               <h1 className="cl-pub-h1">Contract management built for clarity.</h1>
               <p className="cl-pub-lead">
                 Draft from approved templates, edit in Word through WebDAV, orchestrate

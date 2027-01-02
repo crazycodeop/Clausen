@@ -41,12 +41,13 @@ async def lifespan(_: FastAPI):
 
 def create_app() -> FastAPI:
     """Create and configure the FastAPI modular monolith application."""
+    is_prod = settings.environment == "production"
     app = FastAPI(
         title=settings.app_name,
         version="0.1.0",
-        openapi_url=f"{settings.api_v1_prefix}/openapi.json",
-        docs_url="/docs",
-        redoc_url="/redoc",
+        openapi_url=None if is_prod else f"{settings.api_v1_prefix}/openapi.json",
+        docs_url=None if is_prod else "/docs",
+        redoc_url=None if is_prod else "/redoc",
         lifespan=lifespan,
     )
 
@@ -55,8 +56,34 @@ def create_app() -> FastAPI:
         CORSMiddleware,
         allow_origins=settings.cors_origins,
         allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
+        allow_methods=[
+            "GET",
+            "POST",
+            "PUT",
+            "PATCH",
+            "DELETE",
+            "OPTIONS",
+            "HEAD",
+            "PROPFIND",
+            "LOCK",
+            "UNLOCK",
+            "COPY",
+            "MOVE",
+        ],
+        allow_headers=[
+            "Authorization",
+            "Content-Type",
+            "X-Organization-Id",
+            "X-Request-Id",
+            "X-Internal-Cron-Secret",
+            "X-DocuSign-Signature-1",
+            "Depth",
+            "Timeout",
+            "Lock-Token",
+            "If",
+            "Overwrite",
+            "Destination",
+        ],
         expose_headers=[
             "X-Request-Id",
             "Content-Disposition",

@@ -244,7 +244,8 @@ class DocuSignSandboxAdapter(SandboxSignatureAdapter):
 
         ext = document_name.rsplit(".", 1)[-1].lower() if "." in document_name else "pdf"
 
-        # Inspect real PDF page dimensions so auto-footer tabs land cleanly on EVERY page
+        # Inspect real PDF page dimensions (including /Rotate) so auto-footer and custom
+        # coordinates match the exact oriented PDF pages rendered in the placement editor.
         page_sizes: list[tuple[float, float]] = [(612.0, 792.0)]
         if ext == "pdf" and document_bytes.startswith(b"%PDF-"):
             try:
@@ -252,10 +253,16 @@ class DocuSignSandboxAdapter(SandboxSignatureAdapter):
 
                 reader = PdfReader(io.BytesIO(document_bytes))
                 if reader.pages:
-                    page_sizes = [
-                        (float(pg.mediabox.width or 612.0), float(pg.mediabox.height or 792.0))
-                        for pg in reader.pages
-                    ]
+                    computed_sizes: list[tuple[float, float]] = []
+                    for pg in reader.pages:
+                        box = pg.cropbox if getattr(pg, "cropbox", None) else pg.mediabox
+                        pw = float(box.width or 612.0)
+                        ph = float(box.height or 792.0)
+                        rot = int(getattr(pg, "rotation", 0) or 0) % 360
+                        if rot in (90, 270):
+                            pw, ph = ph, pw
+                        computed_sizes.append((pw, ph))
+                    page_sizes = computed_sizes
             except Exception:
                 pass
 

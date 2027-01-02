@@ -5,10 +5,11 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.deps import TenantContext
-from app.core.exceptions import AppError, ConflictError, NotFoundError
+from app.core.exceptions import AppError, AuthorizationError, ConflictError, NotFoundError
 from app.modules.audit.service import record_audit_log
 from app.modules.organizations.models import Department, OrganizationMembership
 from app.modules.rbac.catalog import DEFAULT_ROLE_TEMPLATES, PERMISSION_CATALOG
+from app.modules.rbac.evaluator import PermissionEvaluator
 from app.modules.rbac.models import (
     Permission,
     ResourcePermission,
@@ -260,9 +261,20 @@ async def create_role(
         raise ConflictError(f"Role with slug '{slug}' already exists.")
 
     perms_by_code = await ensure_permission_catalog_seeded(db)
-    unknown = set(payload.permission_codes) - set(perms_by_code.keys())
+    requested_codes = set(payload.permission_codes)
+    unknown = requested_codes - set(perms_by_code.keys())
     if unknown:
         raise AppError(f"Unknown permission codes: {', '.join(sorted(unknown))}")
+
+    # Prevent privilege escalation: non-owners cannot grant permissions they do not possess.
+    if not ctx.is_owner:
+        actor_perms, _ = await PermissionEvaluator.get_effective_permissions(db, ctx=ctx)
+        disallowed = requested_codes - actor_perms
+        if disallowed:
+            raise AuthorizationError(
+                f"Cannot grant permissions you do not possess: {', '.join(sorted(disallowed))}",
+                code="PRIVILEGE_ESCALATION_DENIED",
+            )
 
     role = Role(
         organization_id=ctx.organization_id,
@@ -313,6 +325,11 @@ async def update_role(
     ).scalar_one_or_none()
     if not role:
         raise NotFoundError("Role not found.")
+    if role.is_system and not ctx.is_owner:
+        raise AuthorizationError(
+            "Only workspace owners can modify system roles.",
+            code="SYSTEM_ROLE_PROTECTED",
+        )
     if payload.name is not None:
         role.name = payload.name.strip()
     if payload.description is not None:
@@ -338,11 +355,26 @@ async def set_role_permissions(
         raise NotFoundError("Role not found.")
     if role.slug == "owner":
         raise AppError("Owner role permissions cannot be restricted.")
+    if role.is_system and not ctx.is_owner:
+        raise AuthorizationError(
+            "Only workspace owners can modify system role permissions.",
+            code="SYSTEM_ROLE_PROTECTED",
+        )
 
     perms_by_code = await ensure_permission_catalog_seeded(db)
-    unknown = set(permission_codes) - set(perms_by_code.keys())
+    requested_codes = set(permission_codes)
+    unknown = requested_codes - set(perms_by_code.keys())
     if unknown:
         raise AppError(f"Unknown permission codes: {', '.join(sorted(unknown))}")
+
+    if not ctx.is_owner:
+        actor_perms, _ = await PermissionEvaluator.get_effective_permissions(db, ctx=ctx)
+        disallowed = requested_codes - actor_perms
+        if disallowed:
+            raise AuthorizationError(
+                f"Cannot grant permissions you do not possess: {', '.join(sorted(disallowed))}",
+                code="PRIVILEGE_ESCALATION_DENIED",
+            )
 
     await db.execute(
         delete(RolePermission).where(
@@ -439,6 +471,35 @@ async def create_assignment(
     ).scalar_one_or_none()
     if not role:
         raise NotFoundError("Role not found in this organization.")
+
+    # Prevent non-owners from escalating privileges by assigning a role above their own permissions.
+    if not ctx.is_owner:
+        if role.slug == "owner":
+            raise AuthorizationError(
+                "Only workspace owners can assign the Owner role.",
+                code="PRIVILEGE_ESCALATION_DENIED",
+            )
+        role_perms = set(
+            (
+                await db.execute(
+                    select(Permission.code)
+                    .join(RolePermission, RolePermission.permission_id == Permission.id)
+                    .where(
+                        RolePermission.organization_id == ctx.organization_id,
+                        RolePermission.role_id == role.id,
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        actor_perms, _ = await PermissionEvaluator.get_effective_permissions(db, ctx=ctx)
+        disallowed = role_perms - actor_perms
+        if disallowed:
+            raise AuthorizationError(
+                f"Cannot assign a role containing permissions you do not possess: {', '.join(sorted(disallowed))}",
+                code="PRIVILEGE_ESCALATION_DENIED",
+            )
 
     if payload.department_id:
         dept = (

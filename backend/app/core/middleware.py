@@ -1,4 +1,5 @@
 import logging
+import re
 import time
 import uuid
 from typing import Any
@@ -7,6 +8,10 @@ import structlog
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.requests import Request
 from starlette.responses import Response
+
+from app.core.config import settings
+
+_WEBDAV_TOKEN_PATH_RE = re.compile(r"(/webdav/)[^/]+")
 
 SENSITIVE_KEYS = frozenset(
     {
@@ -71,11 +76,15 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+        if settings.cookie_secure or settings.environment in ("production", "staging"):
+            response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
 
+        safe_path = _WEBDAV_TOKEN_PATH_RE.sub(r"\1[REDACTED]", request.url.path)
         logger.info(
             "http_request",
             method=request.method,
-            path=request.url.path,
+            path=safe_path,
             status_code=response.status_code,
             duration_ms=duration_ms,
         )

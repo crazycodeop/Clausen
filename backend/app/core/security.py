@@ -147,25 +147,34 @@ def encrypt_aes_gcm(plaintext: str, *, aad: str = "") -> str:
 
 
 def decrypt_aes_gcm(encoded_payload: str, *, aad: str = "") -> str:
-    """Decrypt AES-256-GCM payload encoded by encrypt_aes_gcm."""
-    key = _derive_aes_key(settings.integration_encryption_key)
+    """Decrypt AES-256-GCM payload, supporting rotated previous encryption keys."""
     raw = base64.urlsafe_b64decode(encoded_payload.encode("ascii"))
     if len(raw) < 13:
         raise AuthenticationError("Invalid encrypted payload.", code="CRYPTO_DECRYPT_FAILED")
     nonce, ciphertext = raw[:12], raw[12:]
-    aesgcm = AESGCM(key)
-    try:
-        plaintext = aesgcm.decrypt(
-            nonce,
-            ciphertext,
-            aad.encode("utf-8") if aad else None,
+    aad_bytes = aad.encode("utf-8") if aad else None
+
+    candidate_keys = [settings.integration_encryption_key]
+    if settings.integration_encryption_previous_keys:
+        candidate_keys.extend(
+            k.strip()
+            for k in settings.integration_encryption_previous_keys.split(",")
+            if k.strip()
         )
-        return plaintext.decode("utf-8")
-    except Exception as exc:
-        raise AuthenticationError(
-            "Unable to decrypt protected secret.",
-            code="CRYPTO_DECRYPT_FAILED",
-        ) from exc
+
+    for raw_key in candidate_keys:
+        key = _derive_aes_key(raw_key)
+        aesgcm = AESGCM(key)
+        try:
+            plaintext = aesgcm.decrypt(nonce, ciphertext, aad_bytes)
+            return plaintext.decode("utf-8")
+        except Exception:
+            continue
+
+    raise AuthenticationError(
+        "Unable to decrypt protected secret.",
+        code="CRYPTO_DECRYPT_FAILED",
+    )
 
 
 def create_access_token(

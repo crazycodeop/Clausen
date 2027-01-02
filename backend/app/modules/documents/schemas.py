@@ -109,6 +109,8 @@ class DiffHunk(BaseModel):
     from_lines: list[str]
     to_lines: list[str]
     word_diffs: list[list[WordDiffToken]] = Field(default_factory=list)
+    from_start_line: int | None = None
+    to_start_line: int | None = None
 
 
 class FormatChangeDetail(BaseModel):
@@ -125,6 +127,14 @@ class FormatChangeFinding(BaseModel):
     changes: list[FormatChangeDetail] = Field(default_factory=list)
 
 
+class ComparisonEngineError(BaseModel):
+    engine: str  # text | formatting | visual
+    code: str
+    message: str
+    version_number: int | None = None
+    recoverable: bool = False
+
+
 class DocumentCompareResponse(BaseModel):
     document_id: UUID
     from_version: int
@@ -133,15 +143,34 @@ class DocumentCompareResponse(BaseModel):
     to_version_id: UUID | None = None
     from_filename: str | None = None
     to_filename: str | None = None
+    from_mime_type: str | None = None
+    to_mime_type: str | None = None
     from_pdf_url: str | None = None
     to_pdf_url: str | None = None
     from_page_count: int | None = None
     to_page_count: int | None = None
+    # Explicit engine statuses so failures are NEVER mistaken for identical documents
+    text_status: str = "completed"  # completed | partial | unavailable | failed
+    formatting_status: str = "completed"
+    visual_status: str = "completed"
+    overall_status: str = "completed"
+    warnings: list[str] = Field(default_factory=list)
+    errors: list[ComparisonEngineError] = Field(default_factory=list)
+    # Accurate semantic counts (additions/deletions kept for backward compatibility = line counts)
     additions: int
     deletions: int
+    added_lines: int = 0
+    removed_lines: int = 0
+    added_words: int = 0
+    removed_words: int = 0
+    changed_paragraphs: int = 0
     format_changes_count: int = 0
+    text_truncated: bool = False
+    formatting_truncated: bool = False
     hunks: list[DiffHunk]
     format_changes: list[FormatChangeFinding] = Field(default_factory=list)
+    structure_changes: list[str] = Field(default_factory=list)
+    tracked_changes: list[str] = Field(default_factory=list)
     asset_changes: list[str] = Field(default_factory=list)
 
 
